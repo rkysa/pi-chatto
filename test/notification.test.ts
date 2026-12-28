@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createJiti } from "jiti";
 import type { FileInfo } from "../src/file-info.ts";
-import { inboxMessage, messageSource } from "../src/notification.ts";
+import { inboxMessage, messageSource, SKILL_NOTE } from "../src/notification.ts";
 import { occurrence, type OccurrenceOptions } from "./helpers.ts";
 
 const serverUrl = "https://chat.example.com";
@@ -26,7 +26,7 @@ test("a mention becomes a complete inbox message", () => {
     kind: "mention",
     id: "n1",
     title: "Ana mentioned you in #general",
-    body: "Please check the build",
+    body: `Please check the build\n\n${SKILL_NOTE}`,
     sender: "Ana (@ana)",
     occurredAt: "2026-12-28T10:00:00.000Z",
     url: "https://chat.example.com/chat/-/R1/m/M-n1",
@@ -81,16 +81,26 @@ test("messages from other bots are marked so delivery can apply the limit", () =
   assert.equal(messageSource(occurrence("n2"))?.fromBot, false);
 });
 
+test("every message ends with a pointer to the skill, after the sender's part", () => {
+  assert.match(SKILL_NOTE, /pi-chatto.*`chatto` skill/);
+  const source = messageSource(occurrence("n1"));
+  assert.ok(source);
+  for (const body of ["Please check the build", "", undefined]) {
+    const item = inboxMessage(source, { body, files: [], serverUrl });
+    assert.ok(item.body.endsWith(`\n\n${SKILL_NOTE}`), item.body);
+  }
+});
+
 test("a pause note is added after the message text", () => {
   const source = messageSource(occurrence("n1"));
   assert.ok(source, "Expected a message source for the test notification");
   const item = inboxMessage(source, { body: "Here is the status", files: [], serverUrl, note: "The bot limit is reached" });
-  assert.equal(item.body, "Here is the status\n\nThe bot limit is reached");
+  assert.equal(item.body, `Here is the status\n\nThe bot limit is reached\n\n${SKILL_NOTE}`);
 });
 
 test("attached files are listed below the text, so the agent knows to open them", () => {
   const files = [{ filename: "login.png", contentType: "image/png", width: 800, height: 600 }, { filename: "log.txt", contentType: "text/plain" }];
   const list = "Attached files:\n- login.png (image/png, 800x600)\n- log.txt (text/plain)";
-  assert.equal(convert({}, "See this", files).body, `See this\n\n${list}`);
-  assert.equal(convert({}, " ", files).body, list);
+  assert.equal(convert({}, "See this", files).body, `See this\n\n${list}\n\n${SKILL_NOTE}`);
+  assert.equal(convert({}, " ", files).body, `${list}\n\n${SKILL_NOTE}`);
 });

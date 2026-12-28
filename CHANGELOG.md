@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- A `chatto` skill tells the agent how to answer, post, share files and talk to other agents in Chatto. Every Chatto message in the inbox points to it.
 - Bots can talk to each other: a message from another bot arrives when it mentions this bot. After 20 such mentions in a row without a person writing, the agent is told to stop and mention a person, and later bot messages are dropped until a person replies. Other bot messages are still dropped.
 
 ## 0.1.0

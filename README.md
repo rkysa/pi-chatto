@@ -50,6 +50,10 @@ An inbox message lists the files attached to it. Chatto's MCP server does not ha
 
 Downloads can be up to 100 MB per file and are deleted when the session ends. The Chatto server sets the limit for sending, 25 MB by default. A bot with only `message.read-interactions` sees files in conversations it is part of, not everything in the room.
 
+## Skill
+
+The package includes a `chatto` skill that tells the agent how to work in Chatto: answering in the thread, when to post without being asked, sharing files, and talking to other projects' agents. Every Chatto message in the inbox ends with a line that points to it. The rules are defaults, so your own instructions and the project's `AGENTS.md` override them. Use `/skill:chatto` to load it yourself, and `pi config` to turn it off.
+
 ## How it behaves
 
 - **It follows the inbox.** Only the session that owns the project's inbox connects. After `/inbox take`, the new owner connects and the old one disconnects.
