@@ -63,8 +63,8 @@ export class ChattoFileServer implements FileServer {
       const { messages } = await this.#api.readThread({ roomId, threadRootId }, { signal });
       return messages.flatMap(({ id, attachments }) => sharedFiles(id, attachments)).reverse().slice(0, LIST_LIMIT);
     }
-    const { attachments } = await this.#api.service(RoomService).listRoomAttachments({ roomId, page: { limit: LIST_LIMIT } }, { signal });
-    return attachments.flatMap(({ attachment, messageEventId, description }) => {
+    const { attachments: roomAttachments } = await this.#api.service(RoomService).listRoomAttachments({ roomId, page: { limit: LIST_LIMIT } }, { signal });
+    return roomAttachments.flatMap(({ attachment, messageEventId, description }) => {
       if (!attachment) { return []; }
       const { id, filename, contentType, width, height } = attachment;
       return [{ id, messageId: messageEventId, filename, contentType, width, height, ...(description ? { description } : {}) }];
