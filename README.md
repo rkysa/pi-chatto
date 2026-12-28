@@ -26,7 +26,7 @@ The key is checked before it is saved. A person's own API key is refused. It is 
 
 The server must have MCP turned on (`CHATTO_MCP_ENABLED=true`), and `/api` and `/mcp` must be reachable without a browser login. Without MCP, messages still arrive but the agent cannot answer.
 
-With only `message.read-interactions`, Chatto may show a bot thread history only when the bot has a relationship with that thread. A bot message whose history cannot be read is dropped rather than risk a bot loop; `message.read` avoids that.
+With only `message.read-interactions`, Chatto may show a bot thread history only when the bot has a relationship with that thread. A bot message whose history cannot be read is dropped rather than risk a bot loop; `message.read` avoids that. For top-level mentions, Chatto leaves out people's messages that do not involve the bot, so they cannot reset the count and the bot may pause earlier than one with `message.read`.
 
 ## Commands
 

@@ -318,7 +318,8 @@ test("two bots alternate to the limit, stop, resume after a person, and reach th
   }
 
   assert.equal(deliver.lake.pushed.length + deliver.chatto.pushed.length, BOT_MESSAGE_LIMIT);
-  const note = deliver.chatto.pushed.at(-1)!;
+  const note = deliver.chatto.pushed.at(-1);
+  assert.ok(note);
   assert.match(note.body, /has reached the limit/i);
   assert.match(note.body, /@ana/);
   assert.ok(deliver.lake.pushed.every(({ body }) => !/has reached the limit/i.test(body)));
@@ -342,7 +343,8 @@ test("two bots alternate to the limit, stop, resume after a person, and reach th
     await send(sender, sender === "chatto" ? "lake" : "chatto");
   }
   assert.equal(deliver.lake.pushed.length + deliver.chatto.pushed.length, pushedBeforeSilence + BOT_MESSAGE_LIMIT);
-  const secondNote = deliver.chatto.pushed.at(-1)!;
+  const secondNote = deliver.chatto.pushed.at(-1);
+  assert.ok(secondNote);
   assert.match(secondNote.body, /has reached the limit/i);
   assert.match(secondNote.body, /@bob/);
 });

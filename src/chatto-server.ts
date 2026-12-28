@@ -156,12 +156,12 @@ export class ChattoServer implements NotificationSource {
     }
   }
 
-  async #roomRunFinished(
+  #roomRunFinished(
     source: MessageSource,
     botLogin: string,
     events: Map<string, HistoryRecord>,
     users: Map<string, User>,
-  ): Promise<boolean> {
+  ): boolean {
     const records = [...events.values()].sort(compareHistory);
     const targetIndex = records.findIndex(record => record.messageId === source.messageId);
     if (targetIndex < 0) { return false; }
@@ -184,7 +184,7 @@ export class ChattoServer implements NotificationSource {
     const seen = new Set<string>();
     for (;;) {
       collectHistoryPage(page, events, users, isTopLevelMessage);
-      if (await this.#roomRunFinished(source, botLogin, events, users)) { return true; }
+      if (this.#roomRunFinished(source, botLogin, events, users)) { return true; }
       if (!page.hasOlder) { return true; }
       const cursor = page.startCursor;
       if (!cursor || seen.has(cursor)) { return false; }
