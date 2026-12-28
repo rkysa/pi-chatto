@@ -1,5 +1,6 @@
 import type { NotificationOccurrence } from "@chatto/client/types";
 import type { InboxMessage } from "@ranalubis/pi-inbox/contract";
+import { describeFile, type FileInfo } from "./file-info.ts";
 
 export const SOURCE = "chatto";
 
@@ -20,7 +21,7 @@ const TITLES: Record<Kind, (name: string, room: string) => string> = {
 };
 
 const UNREADABLE = "The bot is not allowed to read this message. Open the link to see it.";
-const NO_TEXT = "(This message has no text. It may have an attachment.)";
+const NO_TEXT = "(This message has no text.)";
 
 export interface MessageSource {
   notificationId: string;
@@ -64,20 +65,27 @@ function senderText(sender: MessageSource["sender"]): string {
 export interface MessageContent {
   /** Undefined when the bot is not allowed to read the message. */
   body: string | undefined;
+  files: readonly FileInfo[];
   serverUrl: string;
 }
 
-export function inboxMessage(source: MessageSource, { body, serverUrl }: MessageContent): InboxMessage {
+function bodyText({ body, files }: MessageContent): string {
+  if (body === undefined) { return UNREADABLE; }
+  const list = files.length > 0 ? ["Attached files:", ...files.map(file => `- ${describeFile(file)}`)].join("\n") : "";
+  return [body.trim() ? body : "", list].filter(Boolean).join("\n\n") || NO_TEXT;
+}
+
+export function inboxMessage(source: MessageSource, content: MessageContent): InboxMessage {
   const name = source.sender ? source.sender.displayName || `@${source.sender.login}` : "Someone";
   return {
     source: SOURCE,
     kind: source.kind,
     id: source.notificationId,
     title: TITLES[source.kind](name, source.roomName ? `#${source.roomName}` : "a room"),
-    body: body === undefined ? UNREADABLE : body.trim() ? body : NO_TEXT,
+    body: bodyText(content),
     sender: senderText(source.sender),
     occurredAt: source.occurredAt.toISOString(),
-    url: messageUrl(serverUrl, source),
+    url: messageUrl(content.serverUrl, source),
     ref: {
       room_id: source.roomId,
       thread_root_message_id: source.threadRootId ?? source.messageId,

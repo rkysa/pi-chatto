@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
-import { existsSync, readdirSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { createApi, passwordLogin } from "@chatto/client";
+import { ChattoFileServer } from "../../src/file-server.ts";
 import { NotificationService, RoomService } from "@chatto/client/types";
 import { fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-ai";
 import { until } from "../helpers.ts";
@@ -11,6 +12,8 @@ import { gitProject, startPi } from "./harness.ts";
 /** See the README for how to prepare a server for this test. */
 const { CHATTO_URL: url = "", CHATTO_BOT_KEY: key = "", CHATTO_ROOM: roomId = "", CHATTO_LOGIN: login = "", CHATTO_PASSWORD: password = "" } = process.env;
 const skip = url && key && roomId && login && password ? false : "needs a Chatto server";
+
+const PNG = readFileSync(new URL("fixture.png", import.meta.url));
 
 test("without pi-inbox owning a project nothing is contacted, and /chatto explains why", async t => {
   const { session, notices, errors, status } = await startPi(t, gitProject(t));
@@ -94,4 +97,47 @@ test("a mention wakes the agent, is marked read once read, and is answered in it
   assert.equal(await unread(), 1, "waiting in the inbox does not count as read");
   assert.equal(readdirSync(join(project.agentDir, "chatto")).length, 1);
   assert.deepEqual([...pi.errors, ...again.errors], []);
+});
+
+test("the agent opens a screenshot from an earlier message, and sends a file back", { skip }, async t => {
+  const { token } = await passwordLogin(url, { login, password });
+  const person = createApi({ serverUrl: url, apiKey: token }), bot = createApi({ serverUrl: url, apiKey: key });
+  const { viewerId } = await bot.ready();
+  const personFiles = new ChattoFileServer({ serverUrl: url, apiKey: token });
+  const project = gitProject(t);
+  writeFileSync(join(project.cwd, "report.png"), PNG);
+  const pi = await startPi(t, { ...project, address: url, key });
+  assert.ok(!pi.pi.getActiveTools().includes("chatto_send_files"));
+  await pi.session.prompt("/chatto setup");
+  await until(() => pi.status("chatto") === "chatto");
+  assert.ok(pi.pi.getActiveTools().includes("chatto_send_files"));
+
+  const dm = (await person.service(RoomService).startDM({ participantIds: [viewerId] })).room!.id;
+  const shot = await personFiles.sendFiles({ roomId: dm, files: [new File([PNG], "login.png", { type: "image/png" })] });
+  const root = await person.createMessage({ roomId: dm, threadRootId: "" }, "what is wrong in that screenshot?");
+  const call = async (name: string, params: Parameters<typeof fauxToolCall>[1]) => {
+    pi.model.setResponses([fauxAssistantMessage([fauxToolCall(name, params)], { stopReason: "toolUse" }), fauxAssistantMessage("Done.")]);
+    await pi.session.agent.waitForIdle();
+    await pi.session.prompt("go");
+    const result = pi.session.messages.findLast(message => message.role === "toolResult");
+    assert.ok(result && !result.isError, JSON.stringify(result));
+    return result.content;
+  };
+  const text = (content: Awaited<ReturnType<typeof call>>) => content.map(part => part.type === "text" ? part.text : "").join("");
+
+  const listed = text(await call("chatto_list_files", { room_id: dm }));
+  assert.ok(listed.includes(`message_id ${shot.messageId}: login.png (image/png`), listed);
+  const path = text(await call("chatto_download_files", { room_id: dm, message_id: shot.messageId })).split(" — ")[0]!;
+  assert.deepEqual(readFileSync(path), PNG);
+  assert.ok((await call("read", { path })).some(part => part.type === "image"));
+
+  await call("chatto_send_files", { room_id: dm, thread_root_message_id: root.id, in_reply_to_message_id: root.id, paths: ["report.png"], body: "Fixed" });
+  const [answer] = await personFiles.listFiles({ roomId: dm, threadRootId: root.id });
+  assert.ok(answer);
+  assert.deepEqual([answer.filename, answer.contentType], ["report.png", "image/png"]);
+  assert.deepEqual(Buffer.from(await personFiles.readFile(dm, answer)), PNG);
+
+  await pi.quit();
+  assert.ok(!existsSync(path), "downloads are removed when the session ends");
+  assert.deepEqual(pi.errors, []);
 });

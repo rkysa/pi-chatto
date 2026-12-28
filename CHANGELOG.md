@@ -3,3 +3,4 @@
 ## Unreleased
 
 - First version: a Chatto bot per project. Direct messages, mentions and replies to the bot arrive in pi-inbox, and are marked read in Chatto once they are read or dismissed there. The agent answers with Chatto's own MCP tools. `/chatto` sets up and controls the connection.
+- Files and images: inbox messages list attached files, and the agent can list, download and send files with `chatto_list_files`, `chatto_download_files` and `chatto_send_files`.

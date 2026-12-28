@@ -70,8 +70,8 @@ export class Delivery {
     const text = await this.#options.server.messageText(source);
     if (this.#stopped) { return "closed"; }
     if (text.status === "missing") { return "done"; }
-    const body = text.status === "found" ? text.body : undefined;
-    const result = this.#options.push(inboxMessage(source, { body, serverUrl: this.#options.serverUrl }));
+    const { body, files } = text.status === "found" ? text : { body: undefined, files: [] };
+    const result = this.#options.push(inboxMessage(source, { body, files, serverUrl: this.#options.serverUrl }));
     if (result.status === "failed") { throw new Error(`The inbox could not store a message: ${result.reason}`); }
     return result.status === "closed" ? "closed" : "done";
   }

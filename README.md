@@ -1,6 +1,6 @@
 # pi-chatto
 
-Connects a [Chatto](https://chatto.run) bot to the [pi](https://pi.dev) coding agent. Direct messages, mentions and replies to the bot arrive in [pi-inbox](https://github.com/rkysa/pi-inbox), which wakes the agent when it is idle. The agent answers with the tools of Chatto's own MCP server.
+Connects a [Chatto](https://chatto.run) bot to the [pi](https://pi.dev) coding agent. Direct messages, mentions and replies to the bot arrive in [pi-inbox](https://github.com/rkysa/pi-inbox), which wakes the agent when it is idle. The agent answers with the tools of Chatto's own MCP server, and can open and send files and images.
 
 ## Install
 
@@ -19,6 +19,7 @@ Use one bot per project, and connect it on one computer at a time.
 1. In Chatto, create a bot, copy its API key, and add it to the rooms it should work in. Allow it:
    - in each of those rooms: `message.post`, and `message.read-interactions` (messages meant for the bot) or `message.read` (every message)
    - for direct messages: `message.read` and `message.post`
+   - to send files: also `message.attach`, in both places
 2. Start pi in the project's primary checkout. This session must own the inbox.
 3. Run `/chatto setup` and enter the server address and the key. The key is hidden while you type.
 
@@ -35,6 +36,18 @@ The server must have MCP turned on (`CHATTO_MCP_ENABLED=true`), and `/api` and `
 | `/chatto connect` | Connect again with the saved key |
 | `/chatto disconnect` | Stop receiving messages in this session |
 | `/chatto forget` | Delete the saved key from this computer |
+
+## Files and images
+
+An inbox message lists the files attached to it. Chatto's MCP server does not handle files, so the agent gets three extra tools while the bot is connected:
+
+| Tool | What it does |
+|---|---|
+| `chatto_list_files` | List the latest files in a room or thread, such as a screenshot posted before the bot was mentioned |
+| `chatto_download_files` | Save a message's files to a private temporary folder, where pi can open them and view images |
+| `chatto_send_files` | Send up to 10 files as one message, with optional text |
+
+Downloads can be up to 100 MB per file and are deleted when the session ends. The Chatto server sets the limit for sending, 25 MB by default. A bot with only `message.read-interactions` sees files in conversations it is part of, not everything in the room.
 
 ## How it behaves
 
@@ -57,6 +70,6 @@ The integration tests run a real pi session with a scripted model. The ones that
 | Variable | Value |
 |---|---|
 | `CHATTO_URL` | Address of a server with MCP turned on |
-| `CHATTO_BOT_KEY` | API key of a bot |
+| `CHATTO_BOT_KEY` | API key of a bot that has the permissions above, including `message.attach` |
 | `CHATTO_ROOM` | ID of a room with both the bot and the person in it |
 | `CHATTO_LOGIN`, `CHATTO_PASSWORD` | A person who may write in that room and to the bot |

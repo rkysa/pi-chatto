@@ -1,16 +1,17 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { parseMessage } from "@ranalubis/pi-inbox/contract";
+import type { FileInfo } from "../src/file-info.ts";
 import { inboxMessage, messageSource } from "../src/notification.ts";
 import { occurrence, type OccurrenceOptions } from "./helpers.ts";
 
 const serverUrl = "https://chat.example.com";
 
-function convert(options: OccurrenceOptions = {}, body: string | undefined = "Please check the build") {
+function convert(options: OccurrenceOptions = {}, body: string | undefined = "Please check the build", files: FileInfo[] = []) {
   const item = occurrence("n1", options);
   const source = messageSource(item);
   assert.ok(source);
-  return inboxMessage(source, { body, serverUrl });
+  return inboxMessage(source, { body, files, serverUrl });
 }
 
 test("a mention becomes a complete inbox message", () => {
@@ -48,7 +49,7 @@ test("a message inside a thread is answered in that thread", () => {
 test("the inbox accepts messages without text, name or readable content", () => {
   const cases = [
     convert({}, ""),
-    inboxMessage(messageSource(occurrence("n1"))!, { body: undefined, serverUrl }),
+    inboxMessage(messageSource(occurrence("n1"))!, { body: undefined, files: [], serverUrl }),
     convert({ sender: null }),
     convert({ sender: { login: "ana", displayName: "" } }),
   ];
@@ -67,4 +68,11 @@ test("notifications that are not written to the bot are left alone", () => {
 
 test("messages from other bots are left alone, so two bots cannot answer each other forever", () => {
   assert.equal(messageSource(occurrence("n1", { sender: { login: "lake", displayName: "Lake", bot: true } })), undefined);
+});
+
+test("attached files are listed below the text, so the agent knows to open them", () => {
+  const files = [{ filename: "login.png", contentType: "image/png", width: 800, height: 600 }, { filename: "log.txt", contentType: "text/plain" }];
+  const list = "Attached files:\n- login.png (image/png, 800x600)\n- log.txt (text/plain)";
+  assert.equal(convert({}, "See this", files).body, `See this\n\n${list}`);
+  assert.equal(convert({}, " ", files).body, list);
 });

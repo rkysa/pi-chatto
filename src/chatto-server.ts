@@ -2,12 +2,13 @@ import { createApi, type Api } from "@chatto/client";
 import { NotificationService, ViewerService, type NotificationOccurrence } from "@chatto/client/types";
 import { Code, ConnectError } from "@connectrpc/connect";
 import type { Account } from "./account.ts";
+import type { FileInfo } from "./file-info.ts";
 import type { MessageSource } from "./notification.ts";
 
 const PAGE_SIZE = 100;
 
 export type MessageText =
-  | { status: "found"; body: string }
+  | { status: "found"; body: string; files: FileInfo[] }
   | { status: "missing" }
   | { status: "forbidden" };
 
@@ -22,7 +23,7 @@ export interface Bot {
   displayName: string;
 }
 
-const hasCode = (error: unknown, ...codes: Code[]): boolean => error instanceof ConnectError && codes.includes(error.code);
+export const hasCode = (error: unknown, ...codes: Code[]): boolean => error instanceof ConnectError && codes.includes(error.code);
 
 export function describeError(error: unknown): string {
   if (hasCode(error, Code.Unauthenticated)) { return "Chatto rejected the bot's key"; }
@@ -58,7 +59,7 @@ export class ChattoServer implements NotificationSource {
   async messageText({ roomId, messageId }: MessageSource): Promise<MessageText> {
     try {
       const message = await this.#api.getMessage({ roomId, messageId });
-      return message ? { status: "found", body: message.body ?? "" } : { status: "missing" };
+      return message ? { status: "found", body: message.body ?? "", files: message.attachments ?? [] } : { status: "missing" };
     } catch (error) {
       if (hasCode(error, Code.PermissionDenied)) { return { status: "forbidden" }; }
       if (hasCode(error, Code.NotFound)) { return { status: "missing" }; }

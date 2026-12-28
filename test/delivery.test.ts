@@ -14,7 +14,7 @@ function setup(t: TestContext, unread: NotificationOccurrence[]) {
   const state = {
     unread, answer: { status: "accepted" } as PushResult, lists: 0,
     list: async () => { state.lists++; return state.unread; },
-    text: async (): Promise<MessageText> => ({ status: "found", body: "Hello" }),
+    text: async (): Promise<MessageText> => ({ status: "found", body: "Hello", files: [] }),
   };
   const server: NotificationSource = {
     unread: () => state.list(),
@@ -115,4 +115,12 @@ test("nothing is delivered after it was stopped, even from a request already on 
   tick(RETRY_MS);
   await settle();
   assert.deepEqual(ids(), []);
+});
+
+test("a message's files are mentioned in the inbox", async t => {
+  const { delivery, state, pushed } = setup(t, [occurrence("n1")]);
+  state.text = async () => ({ status: "found", body: "", files: [{ filename: "login.png", contentType: "image/png" }] });
+  delivery.request();
+  await settle();
+  assert.match(pushed[0]?.body ?? "", /login\.png/);
 });
