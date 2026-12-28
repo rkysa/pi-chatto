@@ -6,7 +6,12 @@ import { inboxMessage, messageSource } from "../src/notification.ts";
 import { occurrence, type OccurrenceOptions } from "./helpers.ts";
 
 const serverUrl = "https://chat.example.com";
-const { parseMessage } = await createJiti(import.meta.url, { moduleCache: false }).import<typeof import("@ranalubis/pi-inbox/contract")>("@ranalubis/pi-inbox/contract");
+let parseMessage: typeof import("@ranalubis/pi-inbox/contract").parseMessage;
+try {
+  ({ parseMessage } = await createJiti(import.meta.url, { moduleCache: false }).import<typeof import("@ranalubis/pi-inbox/contract")>("@ranalubis/pi-inbox/contract"));
+} catch (error) {
+  throw new Error("Could not load the pi-inbox contract for the notification tests", { cause: error });
+}
 
 function convert(options: OccurrenceOptions = {}, body: string | undefined = "Please check the build", files: FileInfo[] = []) {
   const item = occurrence("n1", options);

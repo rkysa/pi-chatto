@@ -38,7 +38,8 @@ const oneLine = (text: string): string => text.replace(UNPRINTABLE, " ").trim();
 
 export function describeFile({ filename, contentType, width, height, description }: FileInfo): string {
   const size = width && height ? `, ${width}x${height}` : "";
-  const note = description ? `: ${oneLine(description)}` : "";
+  const cleanDescription = description ? oneLine(description) : "";
+  const note = cleanDescription ? `: ${cleanDescription}` : "";
   const name = oneLine(filename) || "unnamed file";
   const type = oneLine(contentType) || "unknown type";
   return `${name} (${type}${size})${note}`;
