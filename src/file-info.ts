@@ -38,8 +38,11 @@ const oneLine = (text: string): string => text.replace(UNPRINTABLE, " ").trim();
 
 export function describeFile({ filename, contentType, width, height, description }: FileInfo): string {
   const size = width && height ? `, ${width}x${height}` : "";
-  const note = description ? oneLine(description) : "";
-  return `${oneLine(filename) || "unnamed file"} (${oneLine(contentType) || "unknown type"}${size})${note ? `: ${note}` : ""}`;
+  const cleanDescription = description ? oneLine(description) : "";
+  const note = cleanDescription ? `: ${cleanDescription}` : "";
+  const name = oneLine(filename) || "unnamed file";
+  const type = oneLine(contentType) || "unknown type";
+  return `${name} (${type}${size})${note}`;
 }
 
 export function safeFileName(filename: string): string {

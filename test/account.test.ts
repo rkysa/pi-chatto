@@ -30,6 +30,26 @@ test("projects with the same folder name have separate accounts", () => {
   assert.notEqual(first, accountPath("/agent", "/work/two/shop"));
 });
 
+test("every project folder keeps exactly the same saved account path", () => {
+  const cases: [string, string][] = [
+    ["/work/one/shop", "shop-99cf90e40f"],
+    ["/work/two/shop", "shop-732257a9fa"],
+    ["/work/my shop!", "my-shop-5d5e2f70cf"],
+    ["/work/---", "project-5d76fb3cab"],
+    ["/work/!!!", "project-04a99200f8"],
+    ["/work/---a---", "a-473f9b52ff"],
+    ["/work/a---b", "a---b-baf122f826"],
+    ["/work/-.-", ".-691050cb77"],
+    ["/work/🚀 café", "caf-f941b17ada"],
+    [`/work/${"-".repeat(200)}`, "project-3c3a773589"],
+    [`/work/a${"-".repeat(200)}b`, `a${"-".repeat(200)}b-ee95ea4b4a`],
+    [`/work/${"-".repeat(100)}!${"-".repeat(100)}`, "project-2beb5a5b72"],
+  ];
+  for (const [root, folder] of cases) {
+    assert.equal(accountPath("/agent", root), join("/agent", "chatto", folder, "account.json"), JSON.stringify(root));
+  }
+});
+
 test("an account can be saved, loaded, replaced and removed", t => {
   const file = new AccountFile(accountPath(tempDir(t), "/work/shop"));
   assert.equal(file.load(), undefined);

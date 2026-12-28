@@ -1,11 +1,17 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { parseMessage } from "@ranalubis/pi-inbox/contract";
+import { createJiti } from "jiti";
 import type { FileInfo } from "../src/file-info.ts";
 import { inboxMessage, messageSource } from "../src/notification.ts";
 import { occurrence, type OccurrenceOptions } from "./helpers.ts";
 
 const serverUrl = "https://chat.example.com";
+let parseMessage: typeof import("@ranalubis/pi-inbox/contract").parseMessage;
+try {
+  ({ parseMessage } = await createJiti(import.meta.url, { moduleCache: false }).import<typeof import("@ranalubis/pi-inbox/contract")>("@ranalubis/pi-inbox/contract"));
+} catch (error) {
+  throw new Error("Could not load the pi-inbox contract for the notification tests", { cause: error });
+}
 
 function convert(options: OccurrenceOptions = {}, body: string | undefined = "Please check the build", files: FileInfo[] = []) {
   const item = occurrence("n1", options);

@@ -18,8 +18,16 @@ export function serverOrigin(input: string): string {
   return url.origin;
 }
 
+function trimHyphens(text: string): string {
+  let start = 0;
+  while (start < text.length && text[start] === "-") { start++; }
+  let end = text.length;
+  while (end > start && text[end - 1] === "-") { end--; }
+  return text.slice(start, end);
+}
+
 export function accountPath(agentDir: string, projectRoot: string): string {
-  const slug = basename(projectRoot).replace(/[^\w.-]+/g, "-").replace(/^-+|-+$/g, "") || "project";
+  const slug = trimHyphens(basename(projectRoot).replace(/[^\w.-]+/g, "-")) || "project";
   const hash = createHash("sha256").update(projectRoot).digest("hex").slice(0, 10);
   return join(agentDir, "chatto", `${slug}-${hash}`, "account.json");
 }
@@ -44,7 +52,7 @@ export class AccountFile {
       return parseAccount(readFileSync(this.path, "utf8"));
     } catch (error) {
       if (isMissing(error)) { return undefined; }
-      throw new Error(`The saved Chatto account in ${this.path} cannot be used. Run /chatto setup again.`);
+      throw new Error(`The saved Chatto account in ${this.path} cannot be used. Run /chatto setup again.`, { cause: error });
     }
   }
 
