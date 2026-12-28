@@ -4,14 +4,15 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { createApi, passwordLogin } from "@chatto/client";
 import { ChattoFileServer } from "../../src/file-server.ts";
-import { NotificationService, RoomService } from "@chatto/client/types";
+import { NotificationService, RoomService, ViewerService } from "@chatto/client/types";
 import { fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-ai";
 import { until } from "../helpers.ts";
 import { gitProject, startPi } from "./harness.ts";
 
 /** See the README for how to prepare a server for this test. */
-const { CHATTO_URL: url = "", CHATTO_BOT_KEY: key = "", CHATTO_ROOM: roomId = "", CHATTO_LOGIN: login = "", CHATTO_PASSWORD: password = "" } = process.env;
+const { CHATTO_URL: url = "", CHATTO_BOT_KEY: key = "", CHATTO_SECOND_BOT_KEY: secondKey = "", CHATTO_ROOM: roomId = "", CHATTO_LOGIN: login = "", CHATTO_PASSWORD: password = "" } = process.env;
 const skip = url && key && roomId && login && password ? false : "needs a Chatto server";
+const skipSecondBot = skip || !secondKey ? skip || "needs a second bot key" : false;
 
 const PNG = readFileSync(new URL("fixture.png", import.meta.url));
 
@@ -97,6 +98,58 @@ test("a mention wakes the agent, is marked read once read, and is answered in it
   assert.equal(await unread(), 1, "waiting in the inbox does not count as read");
   assert.equal(readdirSync(join(project.agentDir, "chatto")).length, 1);
   assert.deepEqual([...pi.errors, ...again.errors], []);
+});
+
+test("a bot mention notifies another bot, and a read-interactions bot reads only its interactions", { skip: skipSecondBot }, async () => {
+  const person = createApi({ serverUrl: url, apiKey: (await passwordLogin(url, { login, password })).token });
+  const author = createApi({ serverUrl: url, apiKey: key });
+  const recipient = createApi({ serverUrl: url, apiKey: secondKey });
+  const profile = async (api: typeof author) => (await api.service(ViewerService).getViewer({})).user?.profile;
+  const authorProfile = await profile(author);
+  const recipientProfile = await profile(recipient);
+  assert.ok(authorProfile?.bot && recipientProfile?.bot, "both keys must belong to bots");
+
+  const stamp = `${Date.now()}-${Math.random()}`;
+  const marker = `bot-mention-${stamp}`;
+  const topMarker = `bot-top-mention-${stamp}`;
+  const unrelatedMarker = `unrelated-${stamp}`;
+  const unrelated = await person.createMessage({ roomId, threadRootId: "" }, unrelatedMarker);
+  const root = await person.createMessage({ roomId, threadRootId: "" }, `bot thread ${stamp}`);
+  const sent = await author.createMessage({ roomId, threadRootId: root.id }, `@${recipientProfile.login} ${marker}`);
+  const topSent = await author.createMessage({ roomId, threadRootId: "" }, `@${recipientProfile.login} ${topMarker}`);
+
+  const notifications = recipient.service(NotificationService);
+  const waitForMention = async (eventId: string) => {
+    const matching = async () => (await notifications.listNotificationOccurrences({ page: { limit: 100, offset: 0 } })).occurrences.find(occurrence =>
+      occurrence.signal?.kind.case === "directMentionReceived" && occurrence.signal.kind.value.message?.eventId === eventId);
+    let occurrence = await matching();
+    for (let i = 0; i < 100 && !occurrence; i++) {
+      await new Promise(resolve => setTimeout(resolve, 100));
+      occurrence = await matching();
+    }
+    return occurrence;
+  };
+  for (const eventId of [sent.id, topSent.id]) {
+    const occurrence = await waitForMention(eventId);
+    assert.ok(occurrence, "Chatto should notify the mentioned bot about the other bot's message");
+    assert.equal(occurrence.actor?.login, authorProfile.login);
+    assert.ok(occurrence.actor?.bot, "the notification actor is a bot");
+  }
+
+  const message = await recipient.getMessage({ roomId, messageId: sent.id });
+  assert.equal(message?.body, `@${recipientProfile.login} ${marker}`);
+  const thread = await recipient.readThread({ roomId, threadRootId: root.id });
+  assert.ok(JSON.stringify(thread).includes(marker), "the thread mention is visible to the read-interactions bot");
+  const around = await recipient.service(RoomService).getRoomEventsAround({ roomId, eventId: topSent.id });
+  assert.ok(around.page?.events.some(event => event.event.case === "messagePosted" && event.event.value.message?.id === topSent.id));
+  const bodies = (await recipient.service(RoomService).getRoomEvents({ roomId, limit: 100 })).page?.events
+    .map(event => event.event.case === "messagePosted" ? event.event.value.message?.body ?? "" : "") ?? [];
+  assert.ok(bodies.some(body => body.includes(topMarker)), "the top-level mention is visible to the read-interactions bot");
+  assert.ok(!bodies.some(body => body.includes(unrelatedMarker)), "an unrelated message is not visible to the read-interactions bot");
+  await assert.rejects(
+    () => recipient.service(RoomService).getRoomEventsAround({ roomId, eventId: unrelated.id }),
+    /permission_denied|permission denied/i,
+  );
 });
 
 test("the agent opens a screenshot from an earlier message, and sends a file back", { skip }, async t => {

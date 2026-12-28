@@ -3,23 +3,31 @@ import { test, type TestContext } from "node:test";
 import type { NotificationOccurrence } from "@chatto/client/types";
 import type { InboxMessage, PushResult } from "@ranalubis/pi-inbox/contract";
 import type { ThreadHistory, MessageText, NotificationSource } from "../src/chatto-server.ts";
-import type { ThreadEntry } from "../src/bot-limit.ts";
+import { BOT_MESSAGE_LIMIT, type ThreadEntry } from "../src/bot-limit.ts";
 import { Delivery, RETRY_MS } from "../src/delivery.ts";
 import { occurrence } from "./helpers.ts";
 
 const settle = async () => { for (let i = 0; i < 20; i++) { await Promise.resolve(); } };
 const person = (login: string) => ({ login, displayName: login });
-const human = (id: string, login = "ana"): ThreadEntry => ({ id, fromBot: false, sender: person(login) });
-const bot = (id: string, login = "lake"): ThreadEntry => ({ id, fromBot: true, sender: person(login) });
+const human = (id: string, login = "ana"): ThreadEntry => ({ id, fromBot: false, sender: person(login), text: "" });
+const bot = (id: string, login = "lake", text = login === "chatto" ? "@lake" : "@chatto"): ThreadEntry => ({ id, fromBot: true, sender: person(login), text });
 const botSender = (login = "lake") => ({ login, displayName: login, bot: true });
 
-function setup(t: TestContext, unread: NotificationOccurrence[]) {
-  t.mock.timers.enable({ apis: ["setTimeout"] });
+interface SetupOptions {
+  viewer?: { login: string; displayName: string };
+  historyBox?: { history: ThreadHistory };
+  timers?: boolean;
+}
+
+function setup(t: TestContext, unread: NotificationOccurrence[], options: SetupOptions = {}) {
+  if (options.timers !== false) { t.mock.timers.enable({ apis: ["setTimeout"] }); }
   const pushed: InboxMessage[] = [], problems: (string | undefined)[] = [], bodyReads: string[] = [], historyReads: string[] = [];
+  let history = { status: "found", messages: [] } as ThreadHistory;
   const state = {
     unread, answer: { status: "accepted" } as PushResult, lists: 0,
-    viewer: { login: "chatto", displayName: "Chatto" },
-    history: { status: "found", messages: [] } as ThreadHistory,
+    viewer: options.viewer ?? { login: "chatto", displayName: "Chatto" },
+    get history() { return options.historyBox?.history ?? history; },
+    set history(value: ThreadHistory) { if (options.historyBox) { options.historyBox.history = value; } else { history = value; } },
     historyError: undefined as Error | undefined,
     list: async () => { state.lists++; return state.unread; },
     text: async (): Promise<MessageText> => ({ status: "found", body: "Hello", files: [] }),
@@ -27,7 +35,12 @@ function setup(t: TestContext, unread: NotificationOccurrence[]) {
   const server: NotificationSource = {
     unread: () => state.list(),
     messageText: source => { bodyReads.push(source.messageId); return state.text(); },
-    threadHistory: async source => { historyReads.push(source.messageId); if (state.historyError) { throw state.historyError; } return state.history; },
+    threadHistory: async (source, botLogin) => {
+      assert.ok(botLogin);
+      historyReads.push(source.messageId);
+      if (state.historyError) { throw state.historyError; }
+      return state.history;
+    },
     bot: () => Promise.resolve(state.viewer),
   };
   const delivery = new Delivery({
@@ -37,6 +50,20 @@ function setup(t: TestContext, unread: NotificationOccurrence[]) {
   });
   return { delivery, state, pushed, problems, bodyReads, historyReads, ids: () => pushed.map(({ id }) => id), tick: (ms: number) => t.mock.timers.tick(ms) };
 }
+
+const mentionEntries = (count: number, root: ThreadEntry = human("M-root"), targetId = "M-n1"): ThreadEntry[] => {
+  const entries = [root];
+  for (let index = 1; index <= count; index++) {
+    const login = index % 2 === 1 ? "chatto" : "lake";
+    const recipient = login === "chatto" ? "lake" : "chatto";
+    entries.push(bot(index === count ? targetId : `M-b${index}`, login, `@${recipient}`));
+  }
+  return entries;
+};
+
+const pausedThread = (): ThreadEntry[] => [
+  human("M-root", "ana"), bot("M-early", "chatto", "@lake"), human("M-answer", "bob"), ...mentionEntries(BOT_MESSAGE_LIMIT).slice(1),
+];
 
 test("unread notifications are delivered oldest first and only once", async t => {
   const { delivery, ids, bodyReads, state } = setup(t, [occurrence("n2", { minute: 2 }), occurrence("n1", { minute: 1 })]);
@@ -142,7 +169,7 @@ test("a bot's direct mention is delivered while it is under the limit", async t 
   delivery.request();
   await settle();
   assert.deepEqual(ids(), ["n1"]);
-  assert.doesNotMatch(pushed[0]!.body, /limit is reached/i);
+  assert.doesNotMatch(pushed[0]!.body, /has reached the limit/i);
 });
 
 test("a top-level bot mention is delivered while the room run is under the limit", async t => {
@@ -151,6 +178,15 @@ test("a top-level bot mention is delivered while the room run is under the limit
   delivery.request();
   await settle();
   assert.deepEqual(pushed.map(({ id }) => id), ["n1"]);
+});
+
+test("a bot message that mentions no bot is not delivered", async t => {
+  const { delivery, state, pushed, bodyReads } = setup(t, [occurrence("n1", { sender: botSender(), threadRoot: "M-root" })]);
+  state.history = { status: "found", messages: [human("M-root"), bot("M-n1", "lake", "status update")] };
+  delivery.request();
+  await settle();
+  assert.deepEqual(pushed, []);
+  assert.deepEqual(bodyReads, []);
 });
 
 test("a top-level bot mention is dropped when the room history cannot be counted", async t => {
@@ -180,57 +216,39 @@ test("other bot notifications are dropped below the limit, but a person still ge
   assert.deepEqual(pushed.map(({ id }) => id), ["n4"]);
 });
 
-test("the twentieth bot message is delivered with a pause note that names the first person", async t => {
-  const entries = [human("M-root")];
-  for (let index = 1; index < 20; index++) { entries.push(bot(`M-b${index}`, index % 2 === 0 ? "lake" : "chatto")); }
-  entries.push(bot("M-n1", "lake"));
+test("the twentieth bot message is delivered with a pause note that names the first person in a thread", async t => {
   const { delivery, state, pushed } = setup(t, [occurrence("n1", { sender: botSender(), threadRoot: "M-root" })]);
-  state.history = { status: "found", messages: entries };
+  state.history = { status: "found", messages: pausedThread() };
   state.text = async () => ({ status: "found", body: "Still working", files: [] });
   delivery.request();
   await settle();
   assert.equal(pushed.length, 1);
   assert.match(pushed[0]!.body, /Still working/);
+  assert.match(pushed[0]!.body, /has reached the limit/i);
   assert.match(pushed[0]!.body, /@ana/);
+  assert.doesNotMatch(pushed[0]!.body, /@bob/);
   assert.match(pushed[0]!.body, /Do not reply/i);
 });
 
-test("bot messages after the limit are dropped", async t => {
-  const entries = [human("M-root")];
-  for (let index = 1; index <= 20; index++) { entries.push(bot(`M-b${index}`, index % 2 === 0 ? "lake" : "chatto")); }
-  entries.push(bot("M-n1", "lake"));
-  const { delivery, state, pushed, bodyReads } = setup(t, [occurrence("n1", { sender: botSender(), threadRoot: "M-root" })]);
+test("a top-level pause note names the closest person before the run", async t => {
+  const { delivery, state, pushed } = setup(t, [occurrence("n1", { sender: botSender() })]);
+  state.history = { status: "found", messages: pausedThread() };
+  delivery.request();
+  await settle();
+  assert.equal(pushed.length, 1);
+  assert.match(pushed[0]!.body, /has reached the limit/i);
+  assert.match(pushed[0]!.body, /@bob/);
+  assert.doesNotMatch(pushed[0]!.body, /@ana/);
+});
+
+test("bot messages whose count is above the limit are dropped", async t => {
+  const entries = mentionEntries(BOT_MESSAGE_LIMIT + 1);
+  const { delivery, state, pushed, bodyReads } = setup(t, [occurrence("n1", { sender: botSender("chatto"), threadRoot: "M-root" })]);
   state.history = { status: "found", messages: entries };
   delivery.request();
   await settle();
   assert.deepEqual(pushed, []);
   assert.deepEqual(bodyReads, []);
-});
-
-const twentyBotEntries = () => {
-  const entries = [human("M-root")];
-  for (let index = 1; index < 20; index++) { entries.push(bot(`M-b${index}`, index % 2 === 0 ? "lake" : "chatto")); }
-  entries.push(bot("M-n1", "lake"));
-  return entries;
-};
-
-test("the twentieth non-mention message reaches the agent it names as next", async t => {
-  const { delivery, state, pushed } = setup(t, [occurrence("n1", { sender: botSender("lake"), signal: "followedThreadActivity", threadRoot: "M-root" })]);
-  state.history = { status: "found", messages: twentyBotEntries() };
-  delivery.request();
-  await settle();
-  assert.equal(pushed.length, 1);
-  assert.match(pushed[0]!.body, /@ana/);
-  assert.match(pushed[0]!.body, /Do not reply/i);
-});
-
-test("the twentieth non-mention message is dropped for every other agent", async t => {
-  const { delivery, state, pushed } = setup(t, [occurrence("n1", { sender: botSender("lake"), signal: "followedThreadActivity", threadRoot: "M-root" })]);
-  state.history = { status: "found", messages: twentyBotEntries() };
-  state.viewer = { login: "other", displayName: "Other" };
-  delivery.request();
-  await settle();
-  assert.deepEqual(pushed, []);
 });
 
 test("a person replying resets the limit, and late messages count only up to themselves", async t => {
@@ -245,7 +263,7 @@ test("a person replying resets the limit, and late messages count only up to the
   delivery.request();
   await settle();
   assert.deepEqual(pushed.map(({ id }) => id), ["n1"]);
-  assert.doesNotMatch(pushed[0]!.body, /limit is reached/i);
+  assert.doesNotMatch(pushed[0]!.body, /has reached the limit/i);
 });
 
 test("an unreadable thread history drops a bot message safely, without blocking a person", async t => {
@@ -274,4 +292,57 @@ test("a temporary thread history error is retried instead of losing the message"
   tick(RETRY_MS);
   await settle();
   assert.deepEqual(pushed.map(({ id }) => id), ["n1"]);
+});
+
+test("two bots alternate to the limit, stop, resume after a person, and reach the limit again", async t => {
+  const historyBox: { history: ThreadHistory } = { history: { status: "found", messages: [human("M-root", "ana")] } };
+  const deliver = {
+    lake: setup(t, [], { viewer: { login: "lake", displayName: "Lake" }, historyBox }),
+    chatto: setup(t, [], { viewer: { login: "chatto", displayName: "Chatto" }, historyBox, timers: false }),
+  } as const;
+  let minute = 0;
+  const send = async (sender: "lake" | "chatto", recipient: "lake" | "chatto") => {
+    minute++;
+    const id = `M-n${minute}`;
+    const entries = historyBox.history.status === "found" ? historyBox.history.messages : [];
+    historyBox.history = { status: "found", messages: [...entries, bot(id, sender, `@${recipient}`)] };
+    const occurrenceId = `n${minute}`;
+    deliver[recipient].state.unread = [occurrence(occurrenceId, { minute, sender: botSender(sender) })];
+    deliver[recipient].delivery.request();
+    await settle();
+  };
+
+  for (let index = 1; index <= BOT_MESSAGE_LIMIT; index++) {
+    const sender = index % 2 === 1 ? "chatto" : "lake";
+    await send(sender, sender === "chatto" ? "lake" : "chatto");
+  }
+
+  assert.equal(deliver.lake.pushed.length + deliver.chatto.pushed.length, BOT_MESSAGE_LIMIT);
+  const note = deliver.chatto.pushed.at(-1)!;
+  assert.match(note.body, /has reached the limit/i);
+  assert.match(note.body, /@ana/);
+  assert.ok(deliver.lake.pushed.every(({ body }) => !/has reached the limit/i.test(body)));
+
+  const pushedBeforeSilence = deliver.lake.pushed.length + deliver.chatto.pushed.length;
+  await send("lake", "chatto");
+  await send("chatto", "lake");
+  assert.equal(deliver.lake.pushed.length + deliver.chatto.pushed.length, pushedBeforeSilence);
+
+  const beforeResume = historyBox.history;
+  assert.equal(beforeResume.status, "found");
+  if (beforeResume.status === "found") {
+    historyBox.history = { status: "found", messages: [...beforeResume.messages, human("M-human", "bob")] };
+  }
+  await send("chatto", "lake");
+  assert.equal(deliver.lake.pushed.length + deliver.chatto.pushed.length, pushedBeforeSilence + 1);
+  assert.doesNotMatch(deliver.lake.pushed.at(-1)!.body, /has reached the limit/i);
+
+  for (let index = 1; index < BOT_MESSAGE_LIMIT; index++) {
+    const sender = index % 2 === 1 ? "lake" : "chatto";
+    await send(sender, sender === "chatto" ? "lake" : "chatto");
+  }
+  assert.equal(deliver.lake.pushed.length + deliver.chatto.pushed.length, pushedBeforeSilence + BOT_MESSAGE_LIMIT);
+  const secondNote = deliver.chatto.pushed.at(-1)!;
+  assert.match(secondNote.body, /has reached the limit/i);
+  assert.match(secondNote.body, /@bob/);
 });

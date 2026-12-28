@@ -4,7 +4,7 @@ import { connectEndpoint } from "@chatto/client/api/connect";
 import { MessageService, RoomService } from "@chatto/client/types";
 import { Code } from "@connectrpc/connect";
 import type { Account } from "./account.ts";
-import { describeError, hasCode } from "./chatto-server.ts";
+import { describeError, isConnectError } from "./chatto-server.ts";
 import type { FileInfo } from "./file-info.ts";
 
 const MAX_DOWNLOAD_BYTES = 100 * 1024 * 1024;
@@ -43,7 +43,7 @@ const sharedFiles = (messageId: string, attachments: readonly MessageAttachmentI
   attachments.map(attachment => ({ ...attachment, messageId }));
 
 export function uploadError(error: unknown): Error {
-  const text = hasCode(error, Code.PermissionDenied)
+  const text = isConnectError(error) && error.code === Code.PermissionDenied
     ? "The bot may not send files here. It needs the message.attach permission, for this room or for direct messages."
     : describeError(error);
   return new Error(text, { cause: error });

@@ -82,17 +82,13 @@ export class Delivery {
 
   /** Undefined delivers normally, null drops the bot message, a string adds a pause note. */
   async #botNote(source: MessageSource): Promise<string | undefined | null> {
-    if (source.kind === "dm") { return null; }
-    const history = await this.#options.server.threadHistory(source);
-    if (history.status !== "found") { return null; }
-    const run = botRun(history.messages, source.messageId);
-    if (!run || run.count > BOT_MESSAGE_LIMIT) { return null; }
-    if (run.count < BOT_MESSAGE_LIMIT) {
-      return source.kind === "mention" ? undefined : null;
-    }
-    if (source.kind === "mention") { return pauseNote(run.firstPerson); }
-    if (!run.nextBot) { return null; }
+    if (source.kind !== "mention") { return null; }
     const bot = await this.#options.server.bot();
-    return bot.login === run.nextBot.login ? pauseNote(run.firstPerson) : null;
+    const history = await this.#options.server.threadHistory(source, bot.login);
+    if (history.status !== "found") { return null; }
+    const run = botRun(history.messages, source.messageId, bot.login);
+    if (!run || run.count === 0 || run.count > BOT_MESSAGE_LIMIT) { return null; }
+    if (run.count < BOT_MESSAGE_LIMIT) { return undefined; }
+    return pauseNote(source.threadRootId ? run.firstPerson : run.closestPerson);
   }
 }

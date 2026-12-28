@@ -5,7 +5,7 @@ import {
 } from "@chatto/client/types";
 import { Code, ConnectError } from "@connectrpc/connect";
 import type { Account } from "./account.ts";
-import type { ThreadEntry } from "./bot-limit.ts";
+import { BOT_MESSAGE_LIMIT, botRun, type ThreadEntry } from "./bot-limit.ts";
 import type { FileInfo } from "./file-info.ts";
 import type { MessageSource } from "./notification.ts";
 
@@ -25,7 +25,7 @@ export interface NotificationSource {
   /** Newest first. */
   unread(): Promise<NotificationOccurrence[]>;
   messageText(source: MessageSource): Promise<MessageText>;
-  threadHistory(source: MessageSource): Promise<ThreadHistory>;
+  threadHistory(source: MessageSource, botLogin: string): Promise<ThreadHistory>;
   bot(): Promise<Bot>;
 }
 
@@ -41,6 +41,7 @@ interface HistoryRecord {
   actorId: string;
   seconds: bigint;
   nanos: number;
+  text: string;
 }
 
 function collectHistoryPage(
@@ -59,6 +60,7 @@ function collectHistoryPage(
       actorId: message.actorId || event.actorId,
       seconds: event.createdAt?.seconds ?? message.createdAt?.seconds ?? 0n,
       nanos: event.createdAt?.nanos ?? message.createdAt?.nanos ?? 0,
+      text: message.body ?? "",
     });
   }
 }
@@ -69,23 +71,26 @@ function compareHistory(a: HistoryRecord, b: HistoryRecord): number {
   return a.nanos - b.nanos;
 }
 
-function historyEntry({ messageId, actorId }: HistoryRecord, users: Map<string, User>): ThreadEntry {
+function historyEntry({ messageId, actorId, text }: HistoryRecord, users: Map<string, User>): ThreadEntry {
   const user = users.get(actorId);
   if (!user?.login) { throw new IncompleteHistory(); }
   return {
     id: messageId,
     fromBot: Boolean(user.bot),
     sender: { login: user.login, displayName: user.displayName },
+    text,
   };
 }
 
 const isTopLevelMessage = (message: ChattoMessage): boolean => !message.threadRootEventId && !message.echoOfEventId;
 
-export const hasCode = (error: unknown, ...codes: Code[]): boolean => error instanceof ConnectError && codes.includes(error.code);
+export function isConnectError(error: unknown): error is ConnectError {
+  return error instanceof ConnectError;
+}
 
 export function describeError(error: unknown): string {
-  if (hasCode(error, Code.Unauthenticated)) { return "Chatto rejected the bot's key"; }
-  if (error instanceof ConnectError) { return error.rawMessage; }
+  if (isConnectError(error) && error.code === Code.Unauthenticated) { return "Chatto rejected the bot's key"; }
+  if (isConnectError(error)) { return error.rawMessage; }
   return error instanceof Error ? error.message : String(error);
 }
 
@@ -119,61 +124,97 @@ export class ChattoServer implements NotificationSource {
       const message = await this.#api.getMessage({ roomId, messageId });
       return message ? { status: "found", body: message.body ?? "", files: message.attachments ?? [] } : { status: "missing" };
     } catch (error) {
-      if (hasCode(error, Code.PermissionDenied)) { return { status: "forbidden" }; }
-      if (hasCode(error, Code.NotFound)) { return { status: "missing" }; }
+      if (isConnectError(error) && error.code === Code.PermissionDenied) { return { status: "forbidden" }; }
+      if (isConnectError(error) && error.code === Code.NotFound) { return { status: "missing" }; }
       throw error;
     }
   }
 
   async #readThreadHistory(
     source: MessageSource,
+    threadRootId: string,
     events: Map<string, HistoryRecord>,
     users: Map<string, User>,
   ): Promise<boolean> {
     const thread = this.#api.service(ThreadService);
     let before: string | undefined;
+    const seen = new Set<string>();
     for (;;) {
       const { page } = await thread.getThreadEvents({
         roomId: source.roomId,
-        threadRootEventId: source.threadRootId ?? source.messageId,
+        threadRootEventId: threadRootId,
         limit: PAGE_SIZE,
         ...(before ? { cursor: { case: "before" as const, value: before } } : {}),
       });
       if (!page) { return false; }
       collectHistoryPage(page, events, users, () => true);
-      if (!page.hasOlder || !page.startCursor || page.startCursor === before) { return true; }
-      before = page.startCursor;
+      if (!page.hasOlder) { return true; }
+      const cursor = page.startCursor;
+      if (!cursor || seen.has(cursor)) { return false; }
+      seen.add(cursor);
+      before = cursor;
     }
+  }
+
+  async #roomRunFinished(
+    source: MessageSource,
+    botLogin: string,
+    events: Map<string, HistoryRecord>,
+    users: Map<string, User>,
+  ): Promise<boolean> {
+    const records = [...events.values()].sort(compareHistory);
+    const targetIndex = records.findIndex(record => record.messageId === source.messageId);
+    if (targetIndex < 0) { return false; }
+    const entries = records.slice(0, targetIndex + 1).map(record => historyEntry(record, users));
+    if (entries.some(entry => !entry.fromBot)) { return true; }
+    return (botRun(entries, source.messageId, botLogin)?.count ?? 0) > BOT_MESSAGE_LIMIT;
   }
 
   async #readRoomHistory(
     source: MessageSource,
+    botLogin: string,
     events: Map<string, HistoryRecord>,
     users: Map<string, User>,
   ): Promise<boolean> {
-    const { page } = await this.#api.service(RoomService).getRoomEventsAround({
+    const room = this.#api.service(RoomService);
+    let { page } = await room.getRoomEventsAround({
       roomId: source.roomId, eventId: source.messageId, limit: PAGE_SIZE,
     });
     if (!page) { return false; }
-    collectHistoryPage(page, events, users, isTopLevelMessage);
-    return true;
+    const seen = new Set<string>();
+    for (;;) {
+      collectHistoryPage(page, events, users, isTopLevelMessage);
+      if (await this.#roomRunFinished(source, botLogin, events, users)) { return true; }
+      if (!page.hasOlder) { return true; }
+      const cursor = page.startCursor;
+      if (!cursor || seen.has(cursor)) { return false; }
+      seen.add(cursor);
+      ({ page } = await room.getRoomEvents({
+        roomId: source.roomId,
+        limit: PAGE_SIZE,
+        cursor: { case: "before", value: cursor },
+      }));
+      if (!page) { return false; }
+    }
   }
 
-  async threadHistory(source: MessageSource): Promise<ThreadHistory> {
+  async threadHistory(source: MessageSource, botLogin: string): Promise<ThreadHistory> {
     try {
       const events = new Map<string, HistoryRecord>();
       const users = new Map<string, User>();
       const found = source.threadRootId
-        ? await this.#readThreadHistory(source, events, users)
-        : await this.#readRoomHistory(source, events, users);
+        ? await this.#readThreadHistory(source, source.threadRootId, events, users)
+        : await this.#readRoomHistory(source, botLogin, events, users);
       if (!found) { return { status: "missing" }; }
-      if (![...events.values()].some(({ messageId }) => messageId === source.messageId)) { return { status: "missing" }; }
-      const messages = [...events.values()].sort(compareHistory).map(entry => historyEntry(entry, users));
+      const records = [...events.values()].sort(compareHistory);
+      const targetIndex = records.findIndex(({ messageId }) => messageId === source.messageId);
+      if (targetIndex < 0) { return { status: "missing" }; }
+      const messages = records.slice(0, targetIndex + 1).map(entry => historyEntry(entry, users));
       return { status: "found", messages };
     } catch (error) {
       if (error instanceof IncompleteHistory) { return { status: "missing" }; }
-      if (hasCode(error, Code.PermissionDenied)) { return { status: "forbidden" }; }
-      if (hasCode(error, Code.NotFound)) { return { status: "missing" }; }
+      if (isConnectError(error) && error.code === Code.PermissionDenied) { return { status: "forbidden" }; }
+      if (isConnectError(error) && error.code === Code.NotFound) { return { status: "missing" }; }
       throw error;
     }
   }
@@ -183,7 +224,7 @@ export class ChattoServer implements NotificationSource {
     try {
       await this.#api.service(NotificationService).markNotificationRead({ notificationId });
     } catch (error) {
-      if (!hasCode(error, Code.NotFound)) { throw error; }
+      if (!isConnectError(error) || error.code !== Code.NotFound) { throw error; }
     }
   }
 }

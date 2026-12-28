@@ -53,9 +53,11 @@ test("a message inside a thread is answered in that thread", () => {
 });
 
 test("the inbox accepts messages without text, name or readable content", () => {
+  const unreadable = messageSource(occurrence("n1"));
+  assert.ok(unreadable);
   const cases = [
     convert({}, ""),
-    inboxMessage(messageSource(occurrence("n1"))!, { body: undefined, files: [], serverUrl }),
+    inboxMessage(unreadable, { body: undefined, files: [], serverUrl }),
     convert({ sender: null }),
     convert({ sender: { login: "ana", displayName: "" } }),
   ];
@@ -80,7 +82,8 @@ test("messages from other bots are marked so delivery can apply the limit", () =
 });
 
 test("a pause note is added after the message text", () => {
-  const source = messageSource(occurrence("n1"))!;
+  const source = messageSource(occurrence("n1"));
+  assert.ok(source, "Expected a message source for the test notification");
   const item = inboxMessage(source, { body: "Here is the status", files: [], serverUrl, note: "The bot limit is reached" });
   assert.equal(item.body, "Here is the status\n\nThe bot limit is reached");
 });

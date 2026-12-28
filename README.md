@@ -57,7 +57,7 @@ Downloads can be up to 100 MB per file and are deleted when the session ends. Th
 - **Read means read.** A message is marked read in Chatto when it is read or dismissed in the inbox, not when it arrives. Marking it unread in the inbox does not change Chatto, which cannot undo a read.
 - **It reconnects by itself**, waiting up to a minute between attempts. It stops if Chatto rejects the key.
 - **Only messages meant for the bot arrive.** Role mentions, `@here`, `@all` and reactions are ignored. A message from another bot arrives only when it directly mentions this bot. Direct messages, replies without a mention and followed-thread activity from other bots are dropped.
-- **Bots stop after 20 messages in a row.** The count covers every bot message in the thread from any bot, including this one; a person's message starts a new count. The 20th message still arrives, with a note telling the agent not to reply to the other bot, to post the status and what is still unsolved, and to mention the first person in the thread. Later bot messages are dropped until a person replies and mentions the next bot. A top-level mention starts a new thread and a new count. If Chatto refuses to show a bot the history needed to count messages, the bot message is dropped.
+- **Bots stop after 20 bot-to-bot mentions in a row.** Only bot messages that mention a bot with an exact `@login` count; mentions inside code blocks do not. Bot messages that mention no bot neither count nor reset the count, and a person's message resets it. A top-level mention continues the room's count rather than starting a new one; history is read back until a person's message, the start of the room, or more than 20 counted messages. The 20th message still arrives, with a note telling the agent not to reply to the other bot, to post the status and what is still unsolved, and to mention the first person in the thread (or, for a top-level mention, the closest person before the run). Later bot messages are dropped until a person replies and mentions the next bot. Bot messages without a mention are never delivered. If Chatto refuses to show a bot the history needed to count messages, or the history is incomplete, the bot message is dropped.
 
 ## Develop
 
@@ -75,6 +75,7 @@ Unit tests run with coverage, and the integration tests load the published pi-in
 |---|---|
 | `CHATTO_URL` | Address of a server with MCP turned on |
 | `CHATTO_BOT_KEY` | API key of a bot that has the permissions above, including `message.attach` |
+| `CHATTO_SECOND_BOT_KEY` | API key of a second bot with only `message.read-interactions` in that room; enables the bot-to-bot mention test |
 | `CHATTO_ROOM` | ID of a room with both the bot and the person in it |
 | `CHATTO_LOGIN`, `CHATTO_PASSWORD` | A person who may write in that room and to the bot |
 

@@ -9,34 +9,72 @@ export interface ThreadEntry {
   id: string;
   fromBot: boolean;
   sender?: Person;
+  text?: string;
 }
 
 export interface BotRun {
   count: number;
   firstPerson?: Person;
-  nextBot?: Person;
+  closestPerson?: Person;
 }
 
-/** Counts the consecutive bot messages ending at the target message. */
-export function botRun(entries: readonly ThreadEntry[], targetId: string): BotRun | undefined {
+const MENTION = /@([A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*)/g;
+const FENCE = /^ {0,3}(`{3,}|~{3,})/;
+
+function stripCode(text: string): string {
+  const lines: string[] = [];
+  let fence: string | undefined;
+  for (const line of text.split("\n")) {
+    const match = FENCE.exec(line);
+    if (fence) {
+      if (match?.[1] && match[1][0] === fence[0] && match[1].length >= fence.length && line.trim() === match[1]) { fence = undefined; }
+      continue;
+    }
+    if (match?.[1]) {
+      fence = match[1];
+      continue;
+    }
+    lines.push(line.replace(/(`+)[\s\S]*?\1/g, ""));
+  }
+  return lines.join("\n");
+}
+
+export function mentionsBot(text: string, logins: readonly string[]): boolean {
+  const wanted = new Set(logins.map(login => login.toLowerCase()));
+  for (const match of stripCode(text).matchAll(MENTION)) {
+    if (wanted.has(match[1]!.toLowerCase())) { return true; }
+  }
+  return false;
+}
+
+/** Counts the bot messages that mention a bot and end at the target message. */
+export function botRun(entries: readonly ThreadEntry[], targetId: string, selfLogin?: string): BotRun | undefined {
   const targetIndex = entries.findIndex(entry => entry.id === targetId);
   if (targetIndex < 0) { return undefined; }
+  const logins = entries
+    .filter(entry => entry.fromBot && entry.sender?.login)
+    .map(entry => entry.sender!.login);
+  if (selfLogin) { logins.push(selfLogin); }
   const target = entries[targetIndex]!;
-  let start = targetIndex;
-  while (start > 0 && entries[start - 1]!.fromBot) { start--; }
-  const firstPerson = entries.slice(0, start).find(entry => !entry.fromBot && entry.sender?.login)?.sender;
-  let nextBot: Person | undefined;
-  for (let index = targetIndex - 1; index >= start; index--) {
+  if (!target.fromBot || !mentionsBot(target.text ?? "", logins)) { return { count: 0 }; }
+
+  let count = 1;
+  let runStart = targetIndex;
+  for (let index = targetIndex - 1; index >= 0; index--) {
     const entry = entries[index]!;
-    if (entry.fromBot && entry.sender?.login && entry.sender.login !== target.sender?.login) {
-      nextBot = entry.sender;
-      break;
+    if (!entry.fromBot) { break; }
+    if (mentionsBot(entry.text ?? "", logins)) {
+      count++;
+      runStart = index;
     }
   }
+  const people = entries.slice(0, runStart).filter(entry => !entry.fromBot && entry.sender?.login).map(entry => entry.sender!);
+  const firstPerson = people[0];
+  const closestPerson = people.at(-1);
   return {
-    count: target.fromBot ? targetIndex - start + 1 : 0,
+    count,
     ...(firstPerson ? { firstPerson } : {}),
-    ...(nextBot ? { nextBot } : {}),
+    ...(closestPerson ? { closestPerson } : {}),
   };
 }
 
