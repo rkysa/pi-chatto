@@ -48,9 +48,12 @@ export function describeFile({ filename, contentType, width, height, description
 export function safeFileName(filename: string): string {
   const name = oneLine(filename.split(/[/\\]/).at(-1) ?? "").replace(/^\.+/, "") || "file";
   const extension = extname(name).length <= 20 ? extname(name) : "";
-  let stem = [...name.slice(0, name.length - extension.length)];
-  while (Buffer.byteLength(stem.join("") + extension) > MAX_NAME_BYTES) { stem = stem.slice(0, -1); }
-  return stem.join("") + extension;
+  let stem = "";
+  for (const character of name.slice(0, name.length - extension.length)) {
+    if (Buffer.byteLength(stem + character + extension) > MAX_NAME_BYTES) { break; }
+    stem += character;
+  }
+  return stem + extension;
 }
 
 export function contentTypeFor(path: string): string {

@@ -3,7 +3,7 @@ import { Type } from "typebox";
 import { describeError } from "./chatto-server.ts";
 import type { FileDesk } from "./file-desk.ts";
 
-const TOOL_NAMES = ["chatto_list_files", "chatto_download_files", "chatto_send_files"];
+const TOOL_NAMES = new Set(["chatto_list_files", "chatto_download_files", "chatto_send_files"]);
 const MAX_FILES = 10;
 
 const roomId = Type.String({ minLength: 1, description: "room_id from an inbox message's ref" });
@@ -87,7 +87,7 @@ export function registerFileTools(pi: ExtensionAPI, desk: FileDesk): void {
 
 export function setFileToolsActive(pi: ExtensionAPI, active: boolean): void {
   const before = pi.getActiveTools();
-  const others = before.filter(name => !TOOL_NAMES.includes(name));
+  const others = before.filter(name => !TOOL_NAMES.has(name));
   const after = active ? [...others, ...TOOL_NAMES] : others;
   if (after.length !== before.length) { pi.setActiveTools(after); }
 }

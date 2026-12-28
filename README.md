@@ -4,13 +4,11 @@ Connects a [Chatto](https://chatto.run) bot to the [pi](https://pi.dev) coding a
 
 ## Install
 
-pi-inbox is required and available on npm. pi-chatto is not published yet, so install it from a clone:
+Both packages come from npm:
 
 ```bash
 pi install npm:@ranalubis/pi-inbox
-git clone https://github.com/rkysa/pi-chatto.git
-(cd pi-chatto && npm install)
-pi install "$PWD/pi-chatto"
+pi install npm:@ranalubis/pi-chatto
 ```
 
 ## Set up a bot
@@ -61,6 +59,7 @@ Downloads can be up to 100 MB per file and are deleted when the session ends. Th
 ## Develop
 
 ```bash
+npm install
 npm run typecheck
 npm run test:coverage
 npm run test:integration
@@ -75,3 +74,9 @@ Unit tests run with coverage, and the integration tests load the published pi-in
 | `CHATTO_BOT_KEY` | API key of a bot that has the permissions above, including `message.attach` |
 | `CHATTO_ROOM` | ID of a room with both the bot and the person in it |
 | `CHATTO_LOGIN`, `CHATTO_PASSWORD` | A person who may write in that room and to the bot |
+
+### Releasing
+
+Publish a GitHub release from `main` with a tag such as `v0.2.0`. `.github/workflows/release.yml` runs the tests and publishes that version to npm. The version always comes from the tag; the one in `package.json` is replaced during publishing and does not need a bump. Pre-releases (`v0.2.0-beta.1`, or the pre-release checkbox) go to the npm `next` tag, so normal installs do not pick them up; `next` moves to the released version even if it is older. Stable versions are published without an explicit tag, and npm refuses one older than the newest on npm instead of making it `latest`.
+
+npm accepts the workflow as a [trusted publisher](https://docs.npmjs.com/trusted-publishers), so there is no npm token to store or rotate. Trusted publishing can only be set up once the package exists on npm. For the first release, publish from a local checkout with `npm login` followed by `npm publish`, using your 2FA. Then, once, on npmjs.com under the package's **Settings → Trusted Publisher → GitHub Actions** (or with `npm trust github @ranalubis/pi-chatto --file release.yml --allow-publish`), choose organization `rkysa`, repository `pi-chatto`, workflow filename `release.yml`, no environment, and allow `npm publish`. npm drops this setup if nothing is published within 2 days of creating it. Use GitHub releases from then on.
