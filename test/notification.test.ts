@@ -1,0 +1,70 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { parseMessage } from "@ranalubis/pi-inbox/contract";
+import { inboxMessage, messageSource } from "../src/notification.ts";
+import { occurrence, type OccurrenceOptions } from "./helpers.ts";
+
+const serverUrl = "https://chat.example.com";
+
+function convert(options: OccurrenceOptions = {}, body: string | undefined = "Please check the build") {
+  const item = occurrence("n1", options);
+  const source = messageSource(item);
+  assert.ok(source);
+  return inboxMessage(source, { body, serverUrl });
+}
+
+test("a mention becomes a complete inbox message", () => {
+  assert.deepEqual(convert(), {
+    source: "chatto",
+    kind: "mention",
+    id: "n1",
+    title: "Ana mentioned you in #general",
+    body: "Please check the build",
+    sender: "Ana (@ana)",
+    occurredAt: "2026-12-28T10:00:00.000Z",
+    url: "https://chat.example.com/chat/-/R1/m/M-n1",
+    ref: { room_id: "R1", thread_root_message_id: "M-n1", in_reply_to_message_id: "M-n1" },
+  });
+});
+
+test("each kind of notification has its own title", () => {
+  const titles = (["directMessageReceived", "replyReceived", "followedThreadActivity"] as const).map(signal => {
+    const { kind, title } = convert({ signal, ...(signal === "directMessageReceived" ? { room: { id: "D1", name: "" } } : {}) });
+    return [kind, title];
+  });
+  assert.deepEqual(titles, [
+    ["dm", "Direct message from Ana"],
+    ["reply", "Ana replied to you in #general"],
+    ["thread", "Ana wrote in a thread you follow in #general"],
+  ]);
+});
+
+test("a message inside a thread is answered in that thread", () => {
+  const { ref, url } = convert({ signal: "replyReceived", threadRoot: "M-root" });
+  assert.deepEqual(ref, { room_id: "R1", thread_root_message_id: "M-root", in_reply_to_message_id: "M-n1" });
+  assert.equal(url, "https://chat.example.com/chat/-/R1/M-root/m/M-n1");
+});
+
+test("the inbox accepts messages without text, name or readable content", () => {
+  const cases = [
+    convert({}, ""),
+    inboxMessage(messageSource(occurrence("n1"))!, { body: undefined, serverUrl }),
+    convert({ sender: null }),
+    convert({ sender: { login: "ana", displayName: "" } }),
+  ];
+  for (const item of cases) { assert.equal(parseMessage(item).ok, true, JSON.stringify(item)); }
+  assert.match(cases[0]!.body, /no text/);
+  assert.match(cases[1]!.body, /not allowed to read/);
+  assert.equal(cases[2]!.sender, "Unknown sender");
+  assert.equal(cases[3]!.sender, "@ana");
+});
+
+test("notifications that are not written to the bot are left alone", () => {
+  for (const signal of ["hereMentionReceived", "allMentionReceived", "roleMentionReceived"] as const) {
+    assert.equal(messageSource(occurrence("n1", { signal })), undefined, signal);
+  }
+});
+
+test("messages from other bots are left alone, so two bots cannot answer each other forever", () => {
+  assert.equal(messageSource(occurrence("n1", { sender: { login: "lake", displayName: "Lake", bot: true } })), undefined);
+});

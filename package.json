@@ -1,0 +1,42 @@
+{
+  "name": "@ranalubis/pi-chatto",
+  "version": "0.1.0",
+  "description": "Connects the pi coding agent to Chatto: mentions, replies and direct messages for the project's bot arrive in pi-inbox.",
+  "keywords": ["pi-package", "pi-extension", "chatto", "inbox"],
+  "license": "MIT",
+  "repository": { "type": "git", "url": "git+https://github.com/rkysa/pi-chatto.git" },
+  "homepage": "https://github.com/rkysa/pi-chatto#readme",
+  "bugs": { "url": "https://github.com/rkysa/pi-chatto/issues" },
+  "publishConfig": { "access": "public", "registry": "https://registry.npmjs.org/" },
+  "author": "Rana Lubis <rana.lubis@gmail.com>",
+  "type": "module",
+  "main": "./src/index.ts",
+  "exports": { ".": "./src/index.ts" },
+  "files": ["src", "README.md", "LICENSE", "CHANGELOG.md"],
+  "scripts": {
+    "test": "node --experimental-strip-types --test test/*.test.ts",
+    "test:integration": "node --experimental-strip-types --test test/integration/*.test.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "engines": { "node": ">=22.19.0" },
+  "devEngines": { "runtime": { "name": "node", "version": ">=24", "onFail": "warn" } },
+  "dependencies": {
+    "@bufbuild/protobuf": "^1.10.1",
+    "@chatto/client": "0.6.2",
+    "@connectrpc/connect": "^1.7.0"
+  },
+  "devDependencies": {
+    "@earendil-works/pi-ai": "1.12.0",
+    "@earendil-works/pi-coding-agent": "1.12.0",
+    "@earendil-works/pi-tui": "1.12.0",
+    "@ranalubis/pi-inbox": "file:../pi-inbox",
+    "@types/node": "^24.19.2",
+    "typebox": "^1.3.27",
+    "typescript": "^7.0.2"
+  },
+  "pi": { "extensions": ["./src/index.ts"] },
+  "peerDependencies": {
+    "@earendil-works/pi-coding-agent": "*",
+    "@earendil-works/pi-tui": "*"
+  }
+}
