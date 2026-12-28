@@ -1,6 +1,6 @@
-import { execFileSync } from "node:child_process";
 import { mkdirSync, realpathSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import type { TestContext } from "node:test";
 import { fauxProvider, type FauxResponseStep } from "@earendil-works/pi-ai";
 import {
@@ -8,7 +8,6 @@ import {
   type ExtensionAPI, type ExtensionFactory, type ExtensionUIContext,
 } from "@earendil-works/pi-coding-agent";
 import type { Component, TUI } from "@earendil-works/pi-tui";
-import inbox from "@ranalubis/pi-inbox";
 import chatto from "../../src/index.ts";
 import { tempDir } from "../helpers.ts";
 
@@ -17,7 +16,7 @@ export function gitProject(t: TestContext) {
   const cwd = join(base, "shop"), agentDir = join(base, "agent");
   mkdirSync(cwd);
   mkdirSync(agentDir);
-  execFileSync("git", ["init", "-q"], { cwd });
+  mkdirSync(join(cwd, ".git"));
   const previous = process.env.PI_CODING_AGENT_DIR;
   process.env.PI_CODING_AGENT_DIR = agentDir;
   t.after(() => {
@@ -35,6 +34,7 @@ export interface StartOptions {
 }
 
 const plainTheme = { fg: (_color: string, text: string) => text, bold: (text: string) => text };
+const inboxRoot = dirname(dirname(fileURLToPath(import.meta.resolve("@ranalubis/pi-inbox"))));
 
 export async function startPi(t: TestContext, { cwd, agentDir, responses = [], address, key }: StartOptions) {
   const model = fauxProvider({ tokensPerSecond: 100_000 });
@@ -44,7 +44,7 @@ export async function startPi(t: TestContext, { cwd, agentDir, responses = [], a
   const settingsManager = SettingsManager.inMemory({ compaction: { enabled: false } });
   let api: ExtensionAPI | undefined;
   const probe: ExtensionFactory = pi => { api = pi; };
-  const resourceLoader = new DefaultResourceLoader({ cwd, agentDir, settingsManager, extensionFactories: [createCodemodeExtension(), createMcpExtension(), chatto, inbox, probe] });
+  const resourceLoader = new DefaultResourceLoader({ cwd, agentDir, settingsManager, additionalExtensionPaths: [inboxRoot], extensionFactories: [createCodemodeExtension(), createMcpExtension(), chatto, probe] });
   await resourceLoader.reload();
   const { session } = await createAgentSession({
     cwd, agentDir, model: model.getModel(), modelRuntime, resourceLoader, settingsManager, sessionManager: SessionManager.inMemory(cwd),

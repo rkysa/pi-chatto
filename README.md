@@ -4,11 +4,12 @@ Connects a [Chatto](https://chatto.run) bot to the [pi](https://pi.dev) coding a
 
 ## Install
 
-pi-inbox is required. Neither package is on npm yet, so clone both repositories next to each other and run:
+pi-inbox is required and available on npm. pi-chatto is not published yet, so install it from a clone:
 
 ```bash
-(cd pi-inbox && npm install) && (cd pi-chatto && npm install)
-pi install "$PWD/pi-inbox"
+pi install npm:@ranalubis/pi-inbox
+git clone https://github.com/rkysa/pi-chatto.git
+(cd pi-chatto && npm install)
 pi install "$PWD/pi-chatto"
 ```
 
@@ -60,12 +61,13 @@ Downloads can be up to 100 MB per file and are deleted when the session ends. Th
 ## Develop
 
 ```bash
-npm test
 npm run typecheck
+npm run test:coverage
 npm run test:integration
+npm pack --dry-run
 ```
 
-The integration tests run a real pi session with a scripted model. The ones that need Chatto are skipped unless these variables are set. **Use a throwaway server**, because the tests post messages:
+Unit tests run with coverage, and the integration tests load the published pi-inbox package through pi's extension loader, as pi does. The integration tests run a real pi session with a scripted model. The ones that need Chatto are skipped unless these variables are set. **Use a throwaway server**, because the tests post messages:
 
 | Variable | Value |
 |---|---|
