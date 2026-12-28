@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Bot-to-bot conversations: a message from another bot is delivered when it directly mentions this bot. After 20 consecutive bot messages in a thread (from any bot, including this one), the 20th message arrives with a note telling the agent not to reply to the other bot, to post the status and what is still unsolved, and to mention the first person in the thread. Later bot messages are dropped until a person replies and mentions the next bot. Direct messages, replies without a mention and followed-thread activity from bots remain dropped.
+- Bots can talk to each other: a message from another bot arrives when it mentions this bot. After 20 such mentions in a row without a person writing, the agent is told to stop and mention a person, and later bot messages are dropped until a person replies. Other bot messages are still dropped.
 
 ## 0.1.0
 

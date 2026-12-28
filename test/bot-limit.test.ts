@@ -35,7 +35,11 @@ test("unmentioned bot messages neither count nor reset", () => {
   ];
   const run = botRun(entries, "b3", "lake");
   assert.equal(run?.count, 3);
-  assert.equal(botRun(entries, "status2", "lake")?.count, 0);
+});
+
+test("the target always counts, because Chatto already said it mentions this bot", () => {
+  const entries = [human("root"), bot("b1", "chatto", "@lake one"), bot("b2", "lake", "a mention written another way")];
+  assert.equal(botRun(entries, "b2", "chatto")?.count, 2);
 });
 
 test("a person still resets after unmentioned bot messages", () => {
@@ -89,11 +93,30 @@ test("mentions on indented lines count, because they can be list text", () => {
   assert.equal(mentionsBot("A paragraph\n    that continues @lake", ["lake"]), true);
 });
 
+test("inline code at the start of a line does not hide the rest of the message", () => {
+  assert.equal(mentionsBot("```x``` @lake go on", ["lake"]), true);
+  assert.equal(mentionsBot("```x```\n@lake go on", ["lake"]), true);
+  assert.equal(mentionsBot("```@lake``` go on", ["lake"]), false);
+  assert.equal(mentionsBot("```ts\n@lake\n```", ["lake"]), false);
+});
+
+test("inline code ends only at an equally long run of backticks", () => {
+  assert.equal(mentionsBot("Use ``a ` @lake`` here", ["lake"]), false);
+  assert.equal(mentionsBot("Use `a`` @lake` here", ["lake"]), false);
+  assert.equal(mentionsBot("Unclosed ``a` @lake", ["lake"]), true);
+});
+
+test("long runs of backticks are read quickly", () => {
+  const started = performance.now();
+  assert.equal(mentionsBot(`x${"`".repeat(10_000)}${"x".repeat(10_000)} @lake`, ["lake"]), true);
+  assert.equal(mentionsBot(`${"`".repeat(10_000)}x\` @lake`, ["lake"]), true);
+  assert.ok(performance.now() - started < 500);
+});
+
 test("the pause note names the person and the limit", () => {
   const note = pauseNote(person("ana"));
-  assert.match(note, new RegExp(String(BOT_MESSAGE_LIMIT)));
   assert.match(note, /@ana/);
-  assert.match(note, /has reached the limit/i);
+  assert.ok(note.includes(`mentioned each other ${BOT_MESSAGE_LIMIT} times in a row without a person writing`));
   assert.match(note, /Do not reply/i);
 });
 

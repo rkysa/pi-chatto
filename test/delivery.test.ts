@@ -7,6 +7,7 @@ import { BOT_MESSAGE_LIMIT, type ThreadEntry } from "../src/bot-limit.ts";
 import { Delivery, RETRY_MS } from "../src/delivery.ts";
 import { occurrence } from "./helpers.ts";
 
+const PAUSED = /mentioned each other 20 times in a row/;
 const settle = async () => { for (let i = 0; i < 20; i++) { await Promise.resolve(); } };
 const person = (login: string) => ({ login, displayName: login });
 const human = (id: string, login = "ana"): ThreadEntry => ({ id, fromBot: false, sender: person(login), text: "" });
@@ -169,7 +170,7 @@ test("a bot's direct mention is delivered while it is under the limit", async t 
   delivery.request();
   await settle();
   assert.deepEqual(ids(), ["n1"]);
-  assert.doesNotMatch(pushed[0]!.body, /has reached the limit/i);
+  assert.doesNotMatch(pushed[0]!.body, PAUSED);
 });
 
 test("a top-level bot mention is delivered while the room run is under the limit", async t => {
@@ -180,13 +181,12 @@ test("a top-level bot mention is delivered while the room run is under the limit
   assert.deepEqual(pushed.map(({ id }) => id), ["n1"]);
 });
 
-test("a bot message that mentions no bot is not delivered", async t => {
-  const { delivery, state, pushed, bodyReads } = setup(t, [occurrence("n1", { sender: botSender(), threadRoot: "M-root" })]);
-  state.history = { status: "found", messages: [human("M-root"), bot("M-n1", "lake", "status update")] };
+test("a bot mention that the text matching does not recognise is still delivered", async t => {
+  const { delivery, state, ids } = setup(t, [occurrence("n1", { sender: botSender(), threadRoot: "M-root" })]);
+  state.history = { status: "found", messages: [human("M-root"), bot("M-n1", "lake", "a mention written another way")] };
   delivery.request();
   await settle();
-  assert.deepEqual(pushed, []);
-  assert.deepEqual(bodyReads, []);
+  assert.deepEqual(ids(), ["n1"]);
 });
 
 test("a top-level bot mention is dropped when the room history cannot be counted", async t => {
@@ -224,7 +224,7 @@ test("the twentieth bot message is delivered with a pause note that names the fi
   await settle();
   assert.equal(pushed.length, 1);
   assert.match(pushed[0]!.body, /Still working/);
-  assert.match(pushed[0]!.body, /has reached the limit/i);
+  assert.match(pushed[0]!.body, PAUSED);
   assert.match(pushed[0]!.body, /@ana/);
   assert.doesNotMatch(pushed[0]!.body, /@bob/);
   assert.match(pushed[0]!.body, /Do not reply/i);
@@ -236,7 +236,7 @@ test("a top-level pause note names the closest person before the run", async t =
   delivery.request();
   await settle();
   assert.equal(pushed.length, 1);
-  assert.match(pushed[0]!.body, /has reached the limit/i);
+  assert.match(pushed[0]!.body, PAUSED);
   assert.match(pushed[0]!.body, /@bob/);
   assert.doesNotMatch(pushed[0]!.body, /@ana/);
 });
@@ -263,7 +263,7 @@ test("a person replying resets the limit, and late messages count only up to the
   delivery.request();
   await settle();
   assert.deepEqual(pushed.map(({ id }) => id), ["n1"]);
-  assert.doesNotMatch(pushed[0]!.body, /has reached the limit/i);
+  assert.doesNotMatch(pushed[0]!.body, PAUSED);
 });
 
 test("an unreadable thread history drops a bot message safely, without blocking a person", async t => {
@@ -320,9 +320,9 @@ test("two bots alternate to the limit, stop, resume after a person, and reach th
   assert.equal(deliver.lake.pushed.length + deliver.chatto.pushed.length, BOT_MESSAGE_LIMIT);
   const note = deliver.chatto.pushed.at(-1);
   assert.ok(note);
-  assert.match(note.body, /has reached the limit/i);
+  assert.match(note.body, PAUSED);
   assert.match(note.body, /@ana/);
-  assert.ok(deliver.lake.pushed.every(({ body }) => !/has reached the limit/i.test(body)));
+  assert.ok(deliver.lake.pushed.every(({ body }) => !PAUSED.test(body)));
 
   const pushedBeforeSilence = deliver.lake.pushed.length + deliver.chatto.pushed.length;
   await send("lake", "chatto");
@@ -336,7 +336,7 @@ test("two bots alternate to the limit, stop, resume after a person, and reach th
   }
   await send("chatto", "lake");
   assert.equal(deliver.lake.pushed.length + deliver.chatto.pushed.length, pushedBeforeSilence + 1);
-  assert.doesNotMatch(deliver.lake.pushed.at(-1)!.body, /has reached the limit/i);
+  assert.doesNotMatch(deliver.lake.pushed.at(-1)!.body, PAUSED);
 
   for (let index = 1; index < BOT_MESSAGE_LIMIT; index++) {
     const sender = index % 2 === 1 ? "lake" : "chatto";
@@ -345,6 +345,6 @@ test("two bots alternate to the limit, stop, resume after a person, and reach th
   assert.equal(deliver.lake.pushed.length + deliver.chatto.pushed.length, pushedBeforeSilence + BOT_MESSAGE_LIMIT);
   const secondNote = deliver.chatto.pushed.at(-1);
   assert.ok(secondNote);
-  assert.match(secondNote.body, /has reached the limit/i);
+  assert.match(secondNote.body, PAUSED);
   assert.match(secondNote.body, /@bob/);
 });

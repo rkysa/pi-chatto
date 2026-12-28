@@ -87,7 +87,7 @@ export class Delivery {
     const history = await this.#options.server.threadHistory(source, bot.login);
     if (history.status !== "found") { return null; }
     const run = botRun(history.messages, source.messageId, bot.login);
-    if (!run || run.count === 0 || run.count > BOT_MESSAGE_LIMIT) { return null; }
+    if (!run || run.count > BOT_MESSAGE_LIMIT) { return null; }
     if (run.count < BOT_MESSAGE_LIMIT) { return undefined; }
     return pauseNote(source.threadRootId ? run.firstPerson : run.closestPerson);
   }

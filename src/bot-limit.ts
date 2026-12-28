@@ -19,7 +19,8 @@ export interface BotRun {
 }
 
 const MENTION = /@([A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*)/g;
-const FENCE = /^ {0,3}(`{3,}|~{3,})/;
+const FENCE = /^ {0,3}(`{3,}(?=[^`]*$)|~{3,})/;
+const INLINE_CODE = /(?<!`)(`+)(?!`).*?(?<!`)\1(?!`)/g;
 
 function closesFence(line: string, fence: string): boolean {
   const marker = FENCE.exec(line)?.[1];
@@ -36,7 +37,7 @@ function stripCode(text: string): string {
     }
     fence = FENCE.exec(line)?.[1];
     if (fence) { continue; }
-    lines.push(line.replace(/(`+)[\s\S]*?\1/g, ""));
+    lines.push(line.replace(INLINE_CODE, ""));
   }
   return lines.join("\n");
 }
@@ -49,7 +50,7 @@ export function mentionsBot(text: string, logins: readonly string[]): boolean {
   return false;
 }
 
-/** Counts the bot messages that mention a bot and end at the target message. */
+/** Counts the target, which Chatto reported as a mention, and the bot messages before it that mention a bot. */
 export function botRun(entries: readonly ThreadEntry[], targetId: string, selfLogin?: string): BotRun | undefined {
   const targetIndex = entries.findIndex(entry => entry.id === targetId);
   if (targetIndex < 0) { return undefined; }
@@ -57,8 +58,6 @@ export function botRun(entries: readonly ThreadEntry[], targetId: string, selfLo
     .filter(entry => entry.fromBot && entry.sender?.login)
     .map(entry => entry.sender!.login);
   if (selfLogin) { logins.push(selfLogin); }
-  const target = entries[targetIndex]!;
-  if (!target.fromBot || !mentionsBot(target.text ?? "", logins)) { return { count: 0 }; }
 
   let count = 1;
   let runStart = targetIndex;
@@ -85,7 +84,7 @@ export function pauseNote(person: Person | undefined): string {
     ? `Post the status and what is still unsolved in this thread and mention @${person.login}.`
     : "No person has written in this thread yet; post the status and what is still unsolved in this thread.";
   return [
-    `This thread has reached the limit of ${BOT_MESSAGE_LIMIT} consecutive bot messages.`,
+    `Bots have mentioned each other ${BOT_MESSAGE_LIMIT} times in a row without a person writing, which is the limit.`,
     "Do not reply to the other bot.",
     resume,
     "Wait for a person to reply and mention the next bot before continuing.",
