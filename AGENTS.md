@@ -9,7 +9,7 @@ Your checkout decides your role, and this rule overrides any memory that suggest
 - **Lead.** The user (the human who reviews and merges PRs) talks to the lead. The lead does not change repository files itself; it may read, investigate, answer questions and inspect the local tools. It always uses the herdr TUI CLI (`herdr ...`), even inside herdr desktop; desktop (`hc`, `herdr-app`) has no worktree command, so don't use it for this workflow. For each change it follows the [lead procedure](#lead-procedure):
   1. Creates a herdr worktree in herdr's default location. Never pass `--path` or use other worktree tools. Unsets the branch's upstream so a bare `git push` cannot target `main`. Do not link `.pi` into worktrees.
   2. Starts a worker agent there and gives it a task file stating its role, branch, task and delivery.
-  3. Relays the user's PR feedback to that worker. Before reporting a PR link to the user, it reviews the diff itself and lists the worker's judgment calls.
+  3. Relays the user's PR feedback to that worker. Before reporting a PR link to the user, it reviews the diff itself, reads the PR's review comments (including automated ones, since passing checks do not mean there are none) and lists the worker's judgment calls.
   4. When the user says the PR is merged, stops the worker, removes the worktree, deletes the local branch and fast-forwards `main`.
 
   The lead keeps the primary checkout on a clean `main` tracking `origin/main`. If it has uncommitted changes or has diverged, stop and report rather than discarding work. It reports updates in Chatto as described under [Chatto updates](#chatto-updates).
@@ -18,7 +18,7 @@ Your checkout decides your role, and this rule overrides any memory that suggest
 
 ### Lead procedure
 
-Start a task. Read `WT` (`.result.worktree.path`), `PANE` (`.result.root_pane.pane_id`) and `WS` (`.result.workspace.workspace_id`) from the JSON that `worktree create` prints. Write the task file under the system temp directory, e.g. `${TMPDIR:-/tmp}/lead/<name>-task.md`; it states the worker role, branch, task and delivery (push with an explicit destination, open the PR, reply with the link and judgment calls).
+Start a task. Read `WT` (`.result.worktree.path`), `PANE` (`.result.root_pane.pane_id`) and `WS` (`.result.workspace.workspace_id`) from the JSON that `worktree create` prints. Create a fresh private directory with `TASK_DIR="$(mktemp -d)"` and write the task file there, e.g. `$TASK_DIR/task.md`; it states the worker role, branch, task and delivery (push with an explicit destination, open the PR, reply with the link and judgment calls). Pass its exact path to the worker.
 
 ```sh
 PRIMARY="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")"
@@ -26,7 +26,7 @@ git -C "$PRIMARY" fetch origin
 herdr worktree create --cwd "$PRIMARY" --branch <branch> --base origin/main --label <label> --no-focus
 git -C "$WT" branch --unset-upstream
 herdr agent start <name> --kind pi --pane "$PANE" --timeout 90000
-herdr agent prompt <name> "Read <task file> and carry it out. It defines your role (worker) and the task."
+herdr agent prompt <name> "Read $TASK_DIR/task.md and carry it out. It defines your role (worker) and the task."
 ```
 
 `agent prompt --wait` can report `agent_prompt_stalled` while pi starts up; check `herdr agent get <name>` before resending anything. If the worker stays `idle` with the prompt still in its input box, the Enter was lost during startup; run `herdr agent send-keys <name> enter` rather than resending, which would type a second copy.
@@ -47,9 +47,9 @@ herdr agent send-keys <name> ctrl+c
 herdr agent send-keys <name> ctrl+c
 herdr agent send-keys <name> ctrl+d
 herdr worktree remove --workspace "$WS"
-git -C "$PRIMARY" fetch origin --prune
-git -C "$PRIMARY" branch -D <branch>
-git -C "$PRIMARY" merge --ff-only origin/main
+git -C "$PRIMARY" fetch origin --prune &&
+  git -C "$PRIMARY" merge --ff-only origin/main &&
+  git -C "$PRIMARY" branch -D <branch>
 ```
 
 ## Chatto updates
