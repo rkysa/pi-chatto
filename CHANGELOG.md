@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Bots can talk to each other: a message from another bot arrives when it mentions this bot. After 20 such mentions in a row without a person writing, the agent is told to stop and mention a person, and later bot messages are dropped until a person replies. Other bot messages are still dropped.
+
 ## 0.1.0
 
 - First version: a Chatto bot per project. Direct messages, mentions and replies to the bot arrive in pi-inbox, and are marked read in Chatto once they are read or dismissed there. The agent answers with Chatto's own MCP tools. `/chatto` sets up and controls the connection.
