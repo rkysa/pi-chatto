@@ -71,7 +71,7 @@ async function describeStatus(session: ChattoSession): Promise<string> {
   return `@${login} on ${account.serverUrl}\n${statusLine(status)}`;
 }
 
-async function perform(action: ChattoAction, ctx: ExtensionCommandContext, session: ChattoSession): Promise<string> {
+function perform(action: ChattoAction, ctx: ExtensionCommandContext, session: ChattoSession): string | Promise<string> {
   switch (action) {
     case "status": return describeStatus(session);
     case "setup": return setup(ctx, session);

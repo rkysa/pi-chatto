@@ -21,7 +21,7 @@ test("a file name from Chatto cannot leave the download folder", () => {
 });
 
 test("the type of a file to send comes from its name", () => {
-  assert.equal(contentTypeFor("/tmp/shot.PNG"), "image/png");
+  assert.equal(contentTypeFor("/home/shot.PNG"), "image/png");
   assert.equal(contentTypeFor("report.pdf"), "application/pdf");
   assert.equal(contentTypeFor("Makefile"), "application/octet-stream");
 });
