@@ -11,17 +11,22 @@ import type { Component, TUI } from "@earendil-works/pi-tui";
 import chatto from "../../src/index.ts";
 import { tempDir } from "../helpers.ts";
 
+function setEnvironment(t: TestContext, name: string, value: string): void {
+  const previous = process.env[name];
+  process.env[name] = value;
+  t.after(() => {
+    if (previous === undefined) { delete process.env[name]; } else { process.env[name] = previous; }
+  });
+}
+
 export function gitProject(t: TestContext) {
   const base = realpathSync(tempDir(t));
   const cwd = join(base, "shop"), agentDir = join(base, "agent");
   mkdirSync(cwd);
   mkdirSync(agentDir);
   mkdirSync(join(cwd, ".git"));
-  const previous = process.env.PI_CODING_AGENT_DIR;
-  process.env.PI_CODING_AGENT_DIR = agentDir;
-  t.after(() => {
-    if (previous === undefined) { delete process.env.PI_CODING_AGENT_DIR; } else { process.env.PI_CODING_AGENT_DIR = previous; }
-  });
+  setEnvironment(t, "PI_CODING_AGENT_DIR", agentDir);
+  setEnvironment(t, "HOME", base);
   return { cwd, agentDir };
 }
 
@@ -31,12 +36,14 @@ export interface StartOptions {
   responses?: FauxResponseStep[];
   address?: string;
   key?: string;
+  /** Loads pi-chatto from this package folder, as pi does, instead of from the source. */
+  packageRoot?: string;
 }
 
 const plainTheme = { fg: (_color: string, text: string) => text, bold: (text: string) => text };
 const inboxRoot = dirname(dirname(fileURLToPath(import.meta.resolve("@ranalubis/pi-inbox"))));
 
-export async function startPi(t: TestContext, { cwd, agentDir, responses = [], address, key }: StartOptions) {
+export async function startPi(t: TestContext, { cwd, agentDir, responses = [], address, key, packageRoot }: StartOptions) {
   const model = fauxProvider({ tokensPerSecond: 100_000 });
   model.setResponses(responses);
   const modelRuntime = await ModelRuntime.create({ authPath: join(agentDir, "auth.json"), modelsPath: join(agentDir, "models.json") });
@@ -44,7 +51,7 @@ export async function startPi(t: TestContext, { cwd, agentDir, responses = [], a
   const settingsManager = SettingsManager.inMemory({ compaction: { enabled: false } });
   let api: ExtensionAPI | undefined;
   const probe: ExtensionFactory = pi => { api = pi; };
-  const resourceLoader = new DefaultResourceLoader({ cwd, agentDir, settingsManager, additionalExtensionPaths: [inboxRoot], extensionFactories: [createCodemodeExtension(), createMcpExtension(), chatto, probe] });
+  const resourceLoader = new DefaultResourceLoader({ cwd, agentDir, settingsManager, additionalExtensionPaths: [inboxRoot, ...(packageRoot ? [packageRoot] : [])], extensionFactories: [createCodemodeExtension(), createMcpExtension(), ...(packageRoot ? [] : [chatto]), probe] });
   await resourceLoader.reload();
   const { session } = await createAgentSession({
     cwd, agentDir, model: model.getModel(), modelRuntime, resourceLoader, settingsManager, sessionManager: SessionManager.inMemory(cwd),
@@ -70,5 +77,5 @@ export async function startPi(t: TestContext, { cwd, agentDir, responses = [], a
   const quit = async () => { if (!stopped) { stopped = true; await stop(); } };
   t.after(quit);
   if (!api) { throw new Error("extensions did not load"); }
-  return { session, model, pi: api, errors, notices, quit, status: (key: string) => statuses.get(key) };
+  return { session, resourceLoader, model, pi: api, errors, notices, quit, status: (key: string) => statuses.get(key) };
 }

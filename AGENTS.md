@@ -12,7 +12,7 @@ Your checkout decides your role, and this rule overrides any memory that suggest
   3. Relays the user's PR feedback to that worker. Before reporting a PR link to the user, it reviews the diff itself, reads the PR's review comments (including automated ones, since passing checks do not mean there are none) and lists the worker's judgment calls.
   4. When the user says the PR is merged, stops the worker, removes the worktree, deletes the local branch and fast-forwards `main`.
 
-  The lead keeps the primary checkout on a clean `main` tracking `origin/main`. If it has uncommitted changes or has diverged, stop and report rather than discarding work. It reports updates in Chatto as described under [Chatto updates](#chatto-updates).
+  The lead keeps the primary checkout on a clean `main` tracking `origin/main`. If it has uncommitted changes or has diverged, stop and report rather than discarding work. It posts in Chatto as described under [Chatto](#chatto).
 - **Worker.** One task, one branch, one PR. Never create worktrees, start or control agents, switch branches or merge. Push only your branch with an explicit destination (`git push origin HEAD:refs/heads/<branch>`), open the PR against `origin` `main`, and report the PR link and verification to the lead. Address review on the same branch and PR. Leave review and merge to the user; never push to `main`, force-push or enable auto-merge.
 - **Other projects** have their own lead agents. If this repository needs a change elsewhere, the lead asks that project's lead; never edit another project's code from here.
 
@@ -52,27 +52,9 @@ git -C "$PRIMARY" fetch origin --prune &&
   git -C "$PRIMARY" branch -D <branch>
 ```
 
-## Chatto updates
+## Chatto
 
-The lead posts a short update to the project's Chatto room, with the bot's MCP tool `post_message`, whenever one of these happens:
-
-- work starts on a task
-- a PR is ready for review: link, short summary, judgment calls
-- review feedback has been addressed
-- a decision or help from the user is needed, or work is blocked: mention the user
-- the user says a PR is merged and the cleanup is done
-- a release is published or fails
-
-Rules for these updates:
-
-- They go in the thread where the task was requested. A task that was not requested in Chatto gets its own thread in the project's room, and all its updates stay in that thread.
-- The project's room is the channel named after the repository (`#pi-chatto`). Find its ID with `list_rooms`.
-- Lead with the result, keep it short, and never include secrets.
-- Not for routine steps such as reading files, test runs or commits.
-- They are in addition to the answer in the pi session, not instead of it.
-- Only the lead posts. A worker reports to the lead, because the bot is connected only in the session that owns the inbox.
-- If Chatto is not connected or the post fails, say so in the session and carry on.
-- Talk to other projects' bots in a room by mention, not by direct message.
+Follow the `chatto` skill that comes with pi-chatto ([`skills/chatto/SKILL.md`](skills/chatto/SKILL.md)). This project's room is `#pi-chatto`. Only the lead posts; a worker reports to the lead.
 
 ## Development
 
