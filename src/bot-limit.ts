@@ -20,7 +20,6 @@ export interface BotRun {
 
 const MENTION = /@([A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*)/g;
 const FENCE = /^ {0,3}(`{3,}|~{3,})/;
-const INDENTED = /^(?: {4}| {0,3}\t)/;
 
 function closesFence(line: string, fence: string): boolean {
   const marker = FENCE.exec(line)?.[1];
@@ -30,19 +29,13 @@ function closesFence(line: string, fence: string): boolean {
 function stripCode(text: string): string {
   const lines: string[] = [];
   let fence: string | undefined;
-  let inParagraph = false;
   for (const line of text.split("\n")) {
     if (fence) {
       if (closesFence(line, fence)) { fence = undefined; }
       continue;
     }
     fence = FENCE.exec(line)?.[1];
-    if (fence) {
-      inParagraph = false;
-      continue;
-    }
-    if (!inParagraph && INDENTED.test(line)) { continue; }
-    inParagraph = line.trim() !== "";
+    if (fence) { continue; }
     lines.push(line.replace(/(`+)[\s\S]*?\1/g, ""));
   }
   return lines.join("\n");

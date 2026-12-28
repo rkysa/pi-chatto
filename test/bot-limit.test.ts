@@ -83,10 +83,9 @@ test("mentions match exact logins with dots and ignore code", () => {
   assert.equal(mentionsBot("No mentions here", logins), false);
 });
 
-test("mentions in indented code do not count, but indented paragraph lines do", () => {
-  assert.equal(mentionsBot("    @lake", ["lake"]), false);
-  assert.equal(mentionsBot("Example:\n\n    first\n\n\t@lake", ["lake"]), false);
-  assert.equal(mentionsBot("Example:\n\n    code\n@lake", ["lake"]), true);
+test("mentions on indented lines count, because they can be list text", () => {
+  assert.equal(mentionsBot("- First point\n\n    @lake please check", ["lake"]), true);
+  assert.equal(mentionsBot("1. Step\n\n   - Detail\n\n\t@lake", ["lake"]), true);
   assert.equal(mentionsBot("A paragraph\n    that continues @lake", ["lake"]), true);
 });
 
