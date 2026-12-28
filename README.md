@@ -1,0 +1,62 @@
+# pi-chatto
+
+Connects a [Chatto](https://chatto.run) bot to the [pi](https://pi.dev) coding agent. Direct messages, mentions and replies to the bot arrive in [pi-inbox](https://github.com/rkysa/pi-inbox), which wakes the agent when it is idle. The agent answers with the tools of Chatto's own MCP server.
+
+## Install
+
+pi-inbox is required. Neither package is on npm yet, so clone both repositories next to each other and run:
+
+```bash
+(cd pi-inbox && npm install) && (cd pi-chatto && npm install)
+pi install "$PWD/pi-inbox"
+pi install "$PWD/pi-chatto"
+```
+
+## Set up a bot
+
+Use one bot per project, and connect it on one computer at a time.
+
+1. In Chatto, create a bot, copy its API key, and add it to the rooms it should work in. Allow it:
+   - in each of those rooms: `message.post`, and `message.read-interactions` (messages meant for the bot) or `message.read` (every message)
+   - for direct messages: `message.read` and `message.post`
+2. Start pi in the project's primary checkout. This session must own the inbox.
+3. Run `/chatto setup` and enter the server address and the key. The key is hidden while you type.
+
+The key is checked before it is saved. A person's own API key is refused. It is stored in `~/.pi/agent/chatto/<project>-<hash>/account.json`, outside the repository and readable only by you.
+
+The server must have MCP turned on (`CHATTO_MCP_ENABLED=true`), and `/api` and `/mcp` must be reachable without a browser login. Without MCP, messages still arrive but the agent cannot answer.
+
+## Commands
+
+| Command | What it does |
+|---|---|
+| `/chatto` | Show which bot is connected |
+| `/chatto setup` | Set the server address and the bot's key |
+| `/chatto connect` | Connect again with the saved key |
+| `/chatto disconnect` | Stop receiving messages in this session |
+| `/chatto forget` | Delete the saved key from this computer |
+
+## How it behaves
+
+- **It follows the inbox.** Only the session that owns the project's inbox connects. After `/inbox take`, the new owner connects and the old one disconnects.
+- **Nothing is missed.** On every connection it first fetches the bot's unread notifications, so messages sent while pi was closed still arrive.
+- **Read means read.** A message is marked read in Chatto when it is read or dismissed in the inbox, not when it arrives. Marking it unread in the inbox does not change Chatto, which cannot undo a read.
+- **It reconnects by itself**, waiting up to a minute between attempts. It stops if Chatto rejects the key.
+- **Only messages meant for the bot arrive.** Role mentions, `@here`, `@all`, reactions and messages from other bots are ignored. Two bots could otherwise answer each other forever.
+
+## Develop
+
+```bash
+npm test
+npm run typecheck
+npm run test:integration
+```
+
+The integration tests run a real pi session with a scripted model. The ones that need Chatto are skipped unless these variables are set. **Use a throwaway server**, because the tests post messages:
+
+| Variable | Value |
+|---|---|
+| `CHATTO_URL` | Address of a server with MCP turned on |
+| `CHATTO_BOT_KEY` | API key of a bot |
+| `CHATTO_ROOM` | ID of a room with both the bot and the person in it |
+| `CHATTO_LOGIN`, `CHATTO_PASSWORD` | A person who may write in that room and to the bot |
