@@ -1,7 +1,11 @@
 import { createApi, type Api } from "@chatto/client";
-import { NotificationService, ViewerService, type NotificationOccurrence } from "@chatto/client/types";
+import {
+  NotificationService, RoomService, ThreadService, ViewerService,
+  type Message as ChattoMessage, type NotificationOccurrence, type RoomTimelinePage, type User,
+} from "@chatto/client/types";
 import { Code, ConnectError } from "@connectrpc/connect";
 import type { Account } from "./account.ts";
+import type { ThreadEntry } from "./bot-limit.ts";
 import type { FileInfo } from "./file-info.ts";
 import type { MessageSource } from "./notification.ts";
 
@@ -12,16 +16,25 @@ export type MessageText =
   | { status: "missing" }
   | { status: "forbidden" };
 
+export type ThreadHistory =
+  | { status: "found"; messages: ThreadEntry[] }
+  | { status: "missing" }
+  | { status: "forbidden" };
+
 export interface NotificationSource {
   /** Newest first. */
   unread(): Promise<NotificationOccurrence[]>;
   messageText(source: MessageSource): Promise<MessageText>;
+  threadHistory(source: MessageSource): Promise<ThreadHistory>;
+  bot(): Promise<Bot>;
 }
 
 export interface Bot {
   login: string;
   displayName: string;
 }
+
+class IncompleteHistory extends Error {}
 
 export const hasCode = (error: unknown, ...codes: Code[]): boolean => error instanceof ConnectError && codes.includes(error.code);
 
@@ -61,6 +74,67 @@ export class ChattoServer implements NotificationSource {
       const message = await this.#api.getMessage({ roomId, messageId });
       return message ? { status: "found", body: message.body ?? "", files: message.attachments ?? [] } : { status: "missing" };
     } catch (error) {
+      if (hasCode(error, Code.PermissionDenied)) { return { status: "forbidden" }; }
+      if (hasCode(error, Code.NotFound)) { return { status: "missing" }; }
+      throw error;
+    }
+  }
+
+  async threadHistory(source: MessageSource): Promise<ThreadHistory> {
+    try {
+      const events = new Map<string, { messageId: string; actorId: string; seconds: bigint; nanos: number }>();
+      const users = new Map<string, User>();
+      const addPage = (page: RoomTimelinePage, include: (message: ChattoMessage) => boolean) => {
+        for (const [id, user] of Object.entries(page.includes?.users ?? {})) { users.set(id, user); }
+        for (const event of page.events) {
+          if (event.event.case !== "messagePosted") { continue; }
+          const message = event.event.value.message;
+          if (!message || !include(message)) { continue; }
+          events.set(event.id || message.id, {
+            messageId: message.id || event.id,
+            actorId: message.actorId || event.actorId,
+            seconds: event.createdAt?.seconds ?? message.createdAt?.seconds ?? 0n,
+            nanos: event.createdAt?.nanos ?? message.createdAt?.nanos ?? 0,
+          });
+        }
+      };
+      if (source.threadRootId) {
+        const thread = this.#api.service(ThreadService);
+        let before: string | undefined;
+        for (;;) {
+          const { page } = await thread.getThreadEvents({
+            roomId: source.roomId,
+            threadRootEventId: source.threadRootId,
+            limit: PAGE_SIZE,
+            ...(before ? { cursor: { case: "before" as const, value: before } } : {}),
+          });
+          if (!page) { return { status: "missing" }; }
+          addPage(page, () => true);
+          if (!page.hasOlder || !page.startCursor || page.startCursor === before) { break; }
+          before = page.startCursor;
+        }
+      } else {
+        const { page } = await this.#api.service(RoomService).getRoomEventsAround({
+          roomId: source.roomId, eventId: source.messageId, limit: PAGE_SIZE,
+        });
+        if (!page) { return { status: "missing" }; }
+        addPage(page, message => !message.threadRootEventId && !message.echoOfEventId);
+      }
+      if (![...events.values()].some(({ messageId }) => messageId === source.messageId)) { return { status: "missing" }; }
+      const messages: ThreadEntry[] = [...events.values()]
+        .sort((a, b) => a.seconds === b.seconds ? a.nanos - b.nanos : a.seconds < b.seconds ? -1 : 1)
+        .map(({ messageId, actorId }) => {
+          const user = users.get(actorId);
+          if (!user?.login) { throw new IncompleteHistory(); }
+          return {
+            id: messageId,
+            fromBot: Boolean(user.bot),
+            sender: { login: user.login, displayName: user.displayName },
+          };
+        });
+      return { status: "found", messages };
+    } catch (error) {
+      if (error instanceof IncompleteHistory) { return { status: "missing" }; }
       if (hasCode(error, Code.PermissionDenied)) { return { status: "forbidden" }; }
       if (hasCode(error, Code.NotFound)) { return { status: "missing" }; }
       throw error;

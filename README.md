@@ -16,7 +16,7 @@ pi install npm:@ranalubis/pi-chatto
 Use one bot per project, and connect it on one computer at a time.
 
 1. In Chatto, create a bot, copy its API key, and add it to the rooms it should work in. Allow it:
-   - in each of those rooms: `message.post`, and `message.read-interactions` (messages meant for the bot) or `message.read` (every message)
+   - in each of those rooms: `message.post`, and `message.read-interactions` (messages meant for the bot) or `message.read` (every message; recommended so the bot can count the full thread history for the bot-message limit)
    - for direct messages: `message.read` and `message.post`
    - to send files: also `message.attach`, in both places
 2. Start pi in the project's primary checkout. This session must own the inbox.
@@ -25,6 +25,8 @@ Use one bot per project, and connect it on one computer at a time.
 The key is checked before it is saved. A person's own API key is refused. It is stored in `~/.pi/agent/chatto/<project>-<hash>/account.json`, outside the repository and readable only by you.
 
 The server must have MCP turned on (`CHATTO_MCP_ENABLED=true`), and `/api` and `/mcp` must be reachable without a browser login. Without MCP, messages still arrive but the agent cannot answer.
+
+With only `message.read-interactions`, Chatto may show a bot thread history only when the bot has a relationship with that thread. A bot message whose history cannot be read is dropped rather than risk a bot loop; `message.read` avoids that.
 
 ## Commands
 
@@ -54,7 +56,8 @@ Downloads can be up to 100 MB per file and are deleted when the session ends. Th
 - **Nothing is missed.** On every connection it first fetches the bot's unread notifications, so messages sent while pi was closed still arrive.
 - **Read means read.** A message is marked read in Chatto when it is read or dismissed in the inbox, not when it arrives. Marking it unread in the inbox does not change Chatto, which cannot undo a read.
 - **It reconnects by itself**, waiting up to a minute between attempts. It stops if Chatto rejects the key.
-- **Only messages meant for the bot arrive.** Role mentions, `@here`, `@all`, reactions and messages from other bots are ignored. Two bots could otherwise answer each other forever.
+- **Only messages meant for the bot arrive.** Role mentions, `@here`, `@all` and reactions are ignored. A message from another bot arrives only when it directly mentions this bot. Direct messages, replies without a mention and followed-thread activity from other bots are dropped.
+- **Bots stop after 20 messages in a row.** The count covers every bot message in the thread from any bot, including this one; a person's message starts a new count. The 20th message still arrives, with a note telling the agent not to reply to the other bot, to post the status and what is still unsolved, and to mention the first person in the thread. Later bot messages are dropped until a person replies and mentions the next bot. A top-level mention starts a new thread and a new count. If Chatto refuses to show a bot the history needed to count messages, the bot message is dropped.
 
 ## Develop
 

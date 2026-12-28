@@ -31,15 +31,16 @@ export interface MessageSource {
   messageId: string;
   threadRootId?: string;
   sender?: { login: string; displayName: string };
+  fromBot: boolean;
   occurredAt: Date;
 }
 
-/** Undefined for notifications that are not a person writing to the bot. */
+/** Undefined for notifications that do not carry a supported message. */
 export function messageSource({ id, actor, signal, createdAt }: NotificationOccurrence): MessageSource | undefined {
   const kind = KINDS[signal?.kind.case ?? ""];
   const value = signal?.kind.value;
   const message = value && "message" in value ? value.message : undefined;
-  if (!kind || !message?.room || !message.eventId || actor?.bot) { return undefined; }
+  if (!kind || !message?.room || !message.eventId) { return undefined; }
   return {
     notificationId: id,
     kind,
@@ -48,6 +49,7 @@ export function messageSource({ id, actor, signal, createdAt }: NotificationOccu
     messageId: message.eventId,
     ...(message.threadRootEventId ? { threadRootId: message.threadRootEventId } : {}),
     ...(actor ? { sender: { login: actor.login, displayName: actor.displayName } } : {}),
+    fromBot: Boolean(actor?.bot),
     occurredAt: createdAt?.toDate() ?? new Date(),
   };
 }
@@ -67,6 +69,7 @@ export interface MessageContent {
   body: string | undefined;
   files: readonly FileInfo[];
   serverUrl: string;
+  note?: string;
 }
 
 function bodyText({ body, files }: MessageContent): string {
@@ -82,7 +85,7 @@ export function inboxMessage(source: MessageSource, content: MessageContent): In
     kind: source.kind,
     id: source.notificationId,
     title: TITLES[source.kind](name, source.roomName ? `#${source.roomName}` : "a room"),
-    body: bodyText(content),
+    body: [bodyText(content), content.note].filter(Boolean).join("\n\n"),
     sender: senderText(source.sender),
     occurredAt: source.occurredAt.toISOString(),
     url: messageUrl(content.serverUrl, source),

@@ -1,4 +1,5 @@
 import type { InboxMessage, PushResult } from "@ranalubis/pi-inbox/contract";
+import { BOT_MESSAGE_LIMIT, botRun, pauseNote } from "./bot-limit.ts";
 import { describeError, type NotificationSource } from "./chatto-server.ts";
 import { inboxMessage, messageSource, type MessageSource } from "./notification.ts";
 
@@ -67,12 +68,31 @@ export class Delivery {
   }
 
   async #deliver(source: MessageSource): Promise<"done" | "closed"> {
+    const note = source.fromBot ? await this.#botNote(source) : undefined;
+    if (this.#stopped) { return "closed"; }
+    if (note === null) { return "done"; }
     const text = await this.#options.server.messageText(source);
     if (this.#stopped) { return "closed"; }
     if (text.status === "missing") { return "done"; }
     const { body, files } = text.status === "found" ? text : { body: undefined, files: [] };
-    const result = this.#options.push(inboxMessage(source, { body, files, serverUrl: this.#options.serverUrl }));
+    const result = this.#options.push(inboxMessage(source, { body, files, serverUrl: this.#options.serverUrl, ...(note ? { note } : {}) }));
     if (result.status === "failed") { throw new Error(`The inbox could not store a message: ${result.reason}`); }
     return result.status === "closed" ? "closed" : "done";
+  }
+
+  /** Undefined delivers normally, null drops the bot message, a string adds a pause note. */
+  async #botNote(source: MessageSource): Promise<string | undefined | null> {
+    if (source.kind === "dm") { return null; }
+    const history = await this.#options.server.threadHistory(source);
+    if (history.status !== "found") { return null; }
+    const run = botRun(history.messages, source.messageId);
+    if (!run || run.count > BOT_MESSAGE_LIMIT) { return null; }
+    if (run.count < BOT_MESSAGE_LIMIT) {
+      return source.kind === "mention" ? undefined : null;
+    }
+    if (source.kind === "mention") { return pauseNote(run.firstPerson); }
+    if (!run.nextBot) { return null; }
+    const bot = await this.#options.server.bot();
+    return bot.login === run.nextBot.login ? pauseNote(run.firstPerson) : null;
   }
 }
