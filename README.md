@@ -81,7 +81,7 @@ Unit tests run with coverage, and the integration tests load the published pi-in
 |---|---|
 | `CHATTO_URL` | Address of a server with MCP turned on |
 | `CHATTO_BOT_KEY` | API key of a bot that has the permissions above, including `message.attach` |
-| `CHATTO_SECOND_BOT_KEY` | API key of a second bot with only `message.read-interactions` in that room; enables the bot-to-bot mention and bot limit tests |
+| `CHATTO_SECOND_BOT_KEY` | API key of a second bot with only `message.post` and `message.read-interactions` in that room; enables the bot-to-bot mention and bot limit tests |
 | `CHATTO_ROOM` | ID of a room with both the bot and the person in it |
 | `CHATTO_LOGIN`, `CHATTO_PASSWORD` | A person who may write in that room and to the bot |
 
