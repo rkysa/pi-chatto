@@ -52,7 +52,7 @@ Downloads can be up to 100 MB per file and are deleted when the session ends. Th
 
 ## Skill
 
-The package includes a `chatto` skill that tells the agent how to work in Chatto: answering in the thread, when to post without being asked, sharing files, and talking to other projects' agents. Every Chatto message in the inbox ends with a line that points to it. The rules are defaults, so your own instructions and the project's `AGENTS.md` override them. Use `/skill:chatto` to load it yourself, and `pi config` to turn it off.
+The package includes a `chatto` skill that tells the agent how to work in Chatto: answering in the thread, when to post without being asked, sharing files, and talking to other projects' agents. While the bot is connected, the agent's guidelines tell it to read the skill before it answers or posts in Chatto. The rules are defaults, so your own instructions and the project's `AGENTS.md` override them. Use `/skill:chatto` to load it yourself, and `pi config` to turn it off.
 
 ## How it behaves
 
