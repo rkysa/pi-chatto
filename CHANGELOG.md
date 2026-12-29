@@ -3,6 +3,7 @@
 ## Unreleased
 
 - The reminder to read the `chatto` skill is now one of the agent's guidelines while the bot is connected, instead of a line in every Chatto message. In the message it was marked as untrusted text, so the agent could ignore it.
+- The `chatto` skill tells the agent to mention the user in Chatto, as well as ask in the session, whenever it needs something from them.
 
 ## 0.2.0
 

@@ -24,11 +24,20 @@ The bot's tools come from the MCP server `chatto_bot`. Another Chatto connection
 
 Without being asked, post only what matters to people:
 
-- something is ready for their review
-- you need a decision or help, or work is blocked: mention the person
+- you need something from the user: see the next section
+- you need something from someone else: mention them
 - a release was published or failed
 
 Do not post that work started, progressed or was cleaned up, that feedback was addressed, or that tests ran or commits were made.
+
+## When you need the user
+
+The user may not be looking at the session. Whenever you need them to continue or finish, for a decision, an approval, an answer, a review or an action only they can do, ask in both places:
+
+1. Post in the task's thread and mention the user. Do this first, because a question in the session can block you until it is answered. Say what you need, with enough context or a link to act on it without opening the session.
+2. Ask in the session.
+
+Post once per request and do not repeat it. Take the user's login from the messages they wrote in Chatto. If it is not clear which person is the user, ask in the session instead of guessing.
 
 ## Files
 
