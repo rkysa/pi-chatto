@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- The reminder to read the `chatto` skill is now one of the agent's guidelines while the bot is connected, instead of a line in every Chatto message. In the message it was marked as untrusted text, so the agent could ignore it.
+- The `chatto` skill tells the agent to mention the user in Chatto, as well as ask in the session, whenever it needs something from them.
+
+## 0.2.0
+
 - A `chatto` skill tells the agent how to answer, post, share files and talk to other agents in Chatto. Every Chatto message in the inbox points to it.
 - Bots can talk to each other: a message from another bot arrives when it mentions this bot. After 20 such mentions in a row without a person writing, the agent is told to stop and mention a person, and later bot messages are dropped until a person replies. Other bot messages are still dropped.
 

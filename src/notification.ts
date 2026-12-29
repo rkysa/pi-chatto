@@ -22,7 +22,6 @@ const TITLES: Record<Kind, (name: string, room: string) => string> = {
 
 const UNREADABLE = "The bot is not allowed to read this message. Open the link to see it.";
 const NO_TEXT = "(This message has no text.)";
-export const SKILL_NOTE = "Note from pi-chatto: read the `chatto` skill before you answer.";
 
 export interface MessageSource {
   notificationId: string;
@@ -86,7 +85,7 @@ export function inboxMessage(source: MessageSource, content: MessageContent): In
     kind: source.kind,
     id: source.notificationId,
     title: TITLES[source.kind](name, source.roomName ? `#${source.roomName}` : "a room"),
-    body: [bodyText(content), content.note, SKILL_NOTE].filter(Boolean).join("\n\n"),
+    body: [bodyText(content), content.note].filter(Boolean).join("\n\n"),
     sender: senderText(source.sender),
     occurredAt: source.occurredAt.toISOString(),
     url: messageUrl(content.serverUrl, source),

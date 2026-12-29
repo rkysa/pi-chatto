@@ -4,6 +4,7 @@ import { readdirSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
+import { AccountFile, accountPath } from "../../src/account.ts";
 import { nth, tempDir } from "../helpers.ts";
 import { gitProject, startPi } from "./harness.ts";
 
@@ -36,4 +37,21 @@ test("the packaged extension offers the skill to the agent without warnings", as
   await session.prompt("/chatto");
   assert.match(notices.at(-1) ?? "", /No bot is set up/);
   assert.deepEqual(errors, []);
+});
+
+test("the agent is told to read the skill only while the bot is connected", async t => {
+  const project = gitProject(t);
+  new AccountFile(accountPath(project.agentDir, project.cwd)).save({ serverUrl: "http://127.0.0.1:1", apiKey: "cht_BK_test" });
+  const { session, status } = await startPi(t, project);
+  const guideline = "- Before you answer a Chatto message or post in Chatto, read the `chatto` skill.";
+  const told = () => session.systemPrompt.split("\n").includes(guideline);
+
+  assert.equal(told(), true, "connected at start");
+  await session.prompt("/chatto disconnect");
+  assert.equal(status("chatto"), "chatto: off");
+  assert.equal(told(), false, "disconnected");
+  await session.prompt("/chatto connect");
+  assert.equal(told(), true, "connected again");
+  await session.prompt("/inbox release");
+  assert.equal(told(), false, "the inbox was released");
 });

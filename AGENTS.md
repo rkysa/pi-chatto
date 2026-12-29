@@ -54,7 +54,7 @@ git -C "$PRIMARY" fetch origin --prune &&
 
 ## Chatto
 
-Follow the `chatto` skill that comes with pi-chatto ([`skills/chatto/SKILL.md`](skills/chatto/SKILL.md)). This project's room is `#pi-chatto`. Only the lead posts; a worker reports to the lead.
+Follow the `chatto` skill that comes with pi-chatto ([`skills/chatto/SKILL.md`](skills/chatto/SKILL.md)). This project's room is `#pi-chatto`. Only the lead posts; a worker reports to the lead. Whenever the lead needs something from the user, it mentions the user in Chatto first and then also asks in the session.
 
 ## Development
 
