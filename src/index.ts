@@ -1,11 +1,12 @@
 import { tmpdir } from "node:os";
 import { getAgentDir, type ExtensionAPI, type ExtensionContext } from "@earendil-works/pi-coding-agent";
-import type { ChangedEvent, InboxMessage, PushRequest, PushResult, ReadyEvent } from "@ranalubis/pi-inbox/contract";
+import type { ChangedEvent, ReadyEvent } from "@ranalubis/pi-inbox/contract";
 import type { Account } from "./account.ts";
 import { completeAction, parseAction, runAction, USAGE } from "./command.ts";
 import { FileDesk } from "./file-desk.ts";
 import { ChattoFileServer, type FileServer } from "./file-server.ts";
 import { registerFileTools, setFileToolsActive } from "./file-tools.ts";
+import { InboxLink } from "./inbox-link.ts";
 import { ChattoSession } from "./session.ts";
 
 const STATUS_KEY = "chatto";
@@ -18,13 +19,7 @@ export default function chatto(pi: ExtensionAPI): void {
   let ui: ExtensionContext["ui"] | undefined;
   let fileServer: FileServer | undefined;
   const desk = new FileDesk({ server: () => fileServer, temporaryRoot: tmpdir() });
-
-  function push(message: InboxMessage): PushResult {
-    let result: PushResult = { status: "closed" };
-    const request: PushRequest = { message, ack: answer => { result = answer; } };
-    pi.events.emit("inbox:push", request);
-    return result;
-  }
+  const inbox = new InboxLink(pi.events);
 
   function offerTools(account: Account | undefined): void {
     fileServer = account && new ChattoFileServer(account);
@@ -40,14 +35,18 @@ export default function chatto(pi: ExtensionAPI): void {
   const session = new ChattoSession({
     agentDir: getAgentDir(),
     host: {
-      push,
+      push: message => inbox.push(message),
       offerTools,
       setStatus: text => ui?.setStatus(STATUS_KEY, text),
       error: text => ui?.notify(text, "error"),
     },
   });
 
-  pi.events.on("inbox:ready", data => session.inboxReady((data as ReadyEvent).projectRoot));
+  pi.events.on("inbox:ready", data => {
+    const event = data as ReadyEvent;
+    inbox.ready(event);
+    session.inboxReady(event.projectRoot);
+  });
   pi.events.on("inbox:closed", () => session.inboxClosed());
   pi.events.on("inbox:changed", data => { void session.changed(data as ChangedEvent); });
 

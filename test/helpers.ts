@@ -6,11 +6,17 @@ import type { TestContext } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import { Timestamp } from "@bufbuild/protobuf";
 import { NotificationOccurrence } from "@chatto/client/types";
+import { createJiti } from "jiti";
 
 export function nth<T>(list: ArrayLike<T> | undefined, index: number): T {
   const item = list?.[index];
   assert.ok(item !== undefined, `expected an item at index ${index}`);
   return item;
+}
+
+/** Node does not run TypeScript from node_modules, so pi's own loader is used. */
+export function inboxContract(): Promise<typeof import("@ranalubis/pi-inbox/contract")> {
+  return createJiti(import.meta.url, { moduleCache: false }).import("@ranalubis/pi-inbox/contract");
 }
 
 export function tempDir(t: TestContext): string {

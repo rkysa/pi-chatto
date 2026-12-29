@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 import { mkdirSync, realpathSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -5,7 +6,7 @@ import type { TestContext } from "node:test";
 import { fauxProvider, type FauxResponseStep } from "@earendil-works/pi-ai";
 import {
   createAgentSession, createCodemodeExtension, createMcpExtension, DefaultResourceLoader, ModelRuntime, SessionManager, SettingsManager,
-  type ExtensionAPI, type ExtensionFactory, type ExtensionUIContext,
+  type AgentSession, type ExtensionAPI, type ExtensionFactory, type ExtensionUIContext,
 } from "@earendil-works/pi-coding-agent";
 import type { Component, TUI } from "@earendil-works/pi-tui";
 import chatto from "../../src/index.ts";
@@ -78,4 +79,16 @@ export async function startPi(t: TestContext, { cwd, agentDir, responses = [], a
   t.after(quit);
   if (!api) { throw new Error("extensions did not load"); }
   return { session, resourceLoader, model, pi: api, errors, notices, quit, status: (key: string) => statuses.get(key) };
+}
+
+export function inboxReadResult(session: AgentSession): string | undefined {
+  const result = session.messages.findLast(message => message.role === "toolResult" && message.toolName === "inbox_read");
+  return result?.role === "toolResult" ? result.content.map(part => part.type === "text" ? part.text : "").join("") : undefined;
+}
+
+export function assertNoteOutsideMessage(text: string, { note, body }: { note: string; body: string }): void {
+  const [above = "", untrusted = ""] = text.split("<untrusted_inbox_content>");
+  assert.equal(above, `Message #1\nNote from the chatto provider: ${note}\n`);
+  assert.ok(untrusted.includes(body), untrusted);
+  assert.ok(!untrusted.includes(note), "the note is not repeated in the untrusted text");
 }

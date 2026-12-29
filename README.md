@@ -11,6 +11,8 @@ pi install npm:@ranalubis/pi-inbox
 pi install npm:@ranalubis/pi-chatto
 ```
 
+Use pi-inbox 0.2.0 or later. Older versions still work, but there the note about the [bot limit](#how-it-behaves) is part of the message, which is marked as untrusted text, so the agent may ignore it.
+
 ## Set up a bot
 
 Use one bot per project, and connect it on one computer at a time.
@@ -61,7 +63,7 @@ The package includes a `chatto` skill that tells the agent how to work in Chatto
 - **Read means read.** A message is marked read in Chatto when it is read or dismissed in the inbox, not when it arrives. Marking it unread in the inbox does not change Chatto, which cannot undo a read.
 - **It reconnects by itself**, waiting up to a minute between attempts. It stops if Chatto rejects the key.
 - **Only messages meant for the bot arrive.** Role mentions, `@here`, `@all` and reactions are ignored. A message from another bot arrives only when it directly mentions this bot. Direct messages, replies without a mention and followed-thread activity from other bots are dropped.
-- **Bots stop after 20 mentions in a row.** Bot messages that mention a bot count, and a person's message resets the count. Threads are counted separately, and so are a room's top-level messages. The 20th message arrives with a note telling the agent to stop, post the status and mention a person. Later bot messages are dropped until a person replies and mentions the next bot. A bot message is also dropped when the bot cannot read the history needed to count.
+- **Bots stop after 20 mentions in a row.** Bot messages that mention a bot count, and a person's message resets the count. Threads are counted separately, and so are a room's top-level messages. The 20th message arrives with a note telling the agent to stop, post the status and mention a person. The agent sees the note outside the other bot's message, as coming from pi-chatto. Later bot messages are dropped until a person replies and mentions the next bot. A bot message is also dropped when the bot cannot read the history needed to count.
 
 ## Develop
 
@@ -79,7 +81,7 @@ Unit tests run with coverage, and the integration tests load the published pi-in
 |---|---|
 | `CHATTO_URL` | Address of a server with MCP turned on |
 | `CHATTO_BOT_KEY` | API key of a bot that has the permissions above, including `message.attach` |
-| `CHATTO_SECOND_BOT_KEY` | API key of a second bot with only `message.read-interactions` in that room; enables the bot-to-bot mention test |
+| `CHATTO_SECOND_BOT_KEY` | API key of a second bot with only `message.post` and `message.read-interactions` in that room; enables the bot-to-bot mention and bot limit tests |
 | `CHATTO_ROOM` | ID of a room with both the bot and the person in it |
 | `CHATTO_LOGIN`, `CHATTO_PASSWORD` | A person who may write in that room and to the bot |
 

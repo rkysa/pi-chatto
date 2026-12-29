@@ -6,8 +6,9 @@ import { createApi, passwordLogin } from "@chatto/client";
 import { ChattoFileServer } from "../../src/file-server.ts";
 import { NotificationService, RoomService, ViewerService } from "@chatto/client/types";
 import { fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-ai";
+import { BOT_MESSAGE_LIMIT, pauseNote } from "../../src/bot-limit.ts";
 import { until } from "../helpers.ts";
-import { gitProject, startPi } from "./harness.ts";
+import { assertNoteOutsideMessage, gitProject, inboxReadResult, startPi } from "./harness.ts";
 
 /** See the README for how to prepare a server for this test. */
 const { CHATTO_URL: url = "", CHATTO_BOT_KEY: key = "", CHATTO_SECOND_BOT_KEY: secondKey = "", CHATTO_ROOM: roomId = "", CHATTO_LOGIN: login = "", CHATTO_PASSWORD: password = "" } = process.env;
@@ -15,6 +16,11 @@ const skip = url && key && roomId && login && password ? false : "needs a Chatto
 const skipSecondBot = skip || !secondKey ? skip || "needs a second bot key" : false;
 
 const PNG = readFileSync(new URL("fixture.png", import.meta.url));
+
+async function markAllRead(api: ReturnType<typeof createApi>): Promise<void> {
+  const notifications = api.service(NotificationService);
+  for (const { id } of (await notifications.listNotificationOccurrences({})).occurrences) { await notifications.markNotificationRead({ notificationId: id }); }
+}
 
 test("without pi-inbox owning a project nothing is contacted, and /chatto explains why", async t => {
   const { session, notices, errors, status } = await startPi(t, gitProject(t));
@@ -47,8 +53,8 @@ test("a person's own key is refused", { skip }, async t => {
 test("a mention wakes the agent, is marked read once read, and is answered in its thread", { skip }, async t => {
   const person = createApi({ serverUrl: url, apiKey: (await passwordLogin(url, { login, password })).token });
   const bot = createApi({ serverUrl: url, apiKey: key });
+  await markAllRead(bot);
   const notifications = bot.service(NotificationService);
-  for (const { id } of (await notifications.listNotificationOccurrences({})).occurrences) { await notifications.markNotificationRead({ notificationId: id }); }
   const unread = async () => (await notifications.listNotificationOccurrences({})).unreadCount;
 
   const project = gitProject(t);
@@ -150,6 +156,29 @@ test("a bot mention notifies another bot, and a read-interactions bot reads only
     () => recipient.service(RoomService).getRoomEventsAround({ roomId, eventId: unrelated.id }),
     /permission_denied|permission denied/i,
   );
+});
+
+test("at the bot limit the agent sees the note outside the other bot's message", { skip: skipSecondBot }, async t => {
+  const person = createApi({ serverUrl: url, apiKey: (await passwordLogin(url, { login, password })).token });
+  const bot = createApi({ serverUrl: url, apiKey: key });
+  const other = createApi({ serverUrl: url, apiKey: secondKey });
+  const profile = async (api: typeof bot) => (await api.service(ViewerService).getViewer({})).user?.profile;
+  const [personProfile, botProfile, otherProfile] = [await profile(person), await profile(bot), await profile(other)];
+  assert.ok(personProfile && botProfile && otherProfile);
+  await markAllRead(bot);
+
+  const root = await person.createMessage({ roomId, threadRootId: "" }, `bot limit ${Date.now()}`);
+  const thread = { roomId, threadRootId: root.id };
+  for (let count = 1; count < BOT_MESSAGE_LIMIT; count++) { await bot.createMessage(thread, `@${otherProfile.login} attempt ${count}`); }
+  const last = "please look once more";
+  await other.createMessage(thread, `@${botProfile.login} ${last}`);
+
+  const pi = await startPi(t, { ...gitProject(t), address: url, key });
+  pi.model.setResponses([fauxAssistantMessage([fauxToolCall("inbox_read", { numbers: [1] })], { stopReason: "toolUse" }), fauxAssistantMessage("Done.")]);
+  await pi.session.prompt("/chatto setup");
+  await until(() => inboxReadResult(pi.session) !== undefined, 15_000);
+  assertNoteOutsideMessage(inboxReadResult(pi.session) ?? "", { note: pauseNote(personProfile), body: last });
+  assert.deepEqual(pi.errors, []);
 });
 
 test("the agent opens a screenshot from an earlier message, and sends a file back", { skip }, async t => {
