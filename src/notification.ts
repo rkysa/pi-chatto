@@ -85,7 +85,7 @@ export function inboxMessage(source: MessageSource, content: MessageContent): In
     kind: source.kind,
     id: source.notificationId,
     title: TITLES[source.kind](name, source.roomName ? `#${source.roomName}` : "a room"),
-    body: [bodyText(content), content.note].filter(Boolean).join("\n\n"),
+    body: bodyText(content),
     sender: senderText(source.sender),
     occurredAt: source.occurredAt.toISOString(),
     url: messageUrl(content.serverUrl, source),
@@ -94,5 +94,6 @@ export function inboxMessage(source: MessageSource, content: MessageContent): In
       thread_root_message_id: source.threadRootId ?? source.messageId,
       in_reply_to_message_id: source.messageId,
     },
+    ...(content.note ? { note: content.note } : {}),
   };
 }

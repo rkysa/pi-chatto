@@ -1,17 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createJiti } from "jiti";
 import type { FileInfo } from "../src/file-info.ts";
 import { inboxMessage, messageSource } from "../src/notification.ts";
-import { occurrence, type OccurrenceOptions } from "./helpers.ts";
+import { inboxContract, occurrence, type OccurrenceOptions } from "./helpers.ts";
 
 const serverUrl = "https://chat.example.com";
-let parseMessage: typeof import("@ranalubis/pi-inbox/contract").parseMessage;
-try {
-  ({ parseMessage } = await createJiti(import.meta.url, { moduleCache: false }).import<typeof import("@ranalubis/pi-inbox/contract")>("@ranalubis/pi-inbox/contract"));
-} catch (error) {
-  throw new Error("Could not load the pi-inbox contract for the notification tests", { cause: error });
-}
+const { parseMessage } = await inboxContract();
 
 function convert(options: OccurrenceOptions = {}, body: string | undefined = "Please check the build", files: FileInfo[] = []) {
   const item = occurrence("n1", options);
@@ -81,11 +75,12 @@ test("messages from other bots are marked so delivery can apply the limit", () =
   assert.equal(messageSource(occurrence("n2"))?.fromBot, false);
 });
 
-test("a pause note is added after the message text", () => {
+test("a pause note stays out of the message text", () => {
   const source = messageSource(occurrence("n1"));
   assert.ok(source, "Expected a message source for the test notification");
   const item = inboxMessage(source, { body: "Here is the status", files: [], serverUrl, note: "The bot limit is reached" });
-  assert.equal(item.body, "Here is the status\n\nThe bot limit is reached");
+  assert.equal(item.body, "Here is the status");
+  assert.equal(item.note, "The bot limit is reached");
 });
 
 test("attached files are listed below the text, so the agent knows to open them", () => {

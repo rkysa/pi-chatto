@@ -4,6 +4,8 @@
 
 - The reminder to read the `chatto` skill is now one of the agent's guidelines while the bot is connected, instead of a line in every Chatto message. In the message it was marked as untrusted text, so the agent could ignore it.
 - The `chatto` skill tells the agent to mention the user in Chatto, as well as ask in the session, whenever it needs something from them.
+- The note telling the agent to stop at the bot limit is now shown outside the other bot's message, which is marked as untrusted text. This needs pi-inbox 0.2.0. With older versions the note is still at the end of the message.
+- The note contains a person's login only if it has nothing but the characters Chatto allows in one, and at most 64 of them. Otherwise it asks the agent to mention the person who wrote last before the bots.
 
 ## 0.2.0
 

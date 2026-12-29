@@ -19,6 +19,8 @@ export interface BotRun {
 }
 
 const MENTION = /@([A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*)/g;
+/** What Chatto accepts as a login, up to its default maximum length of 64. */
+const LOGIN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,62}[A-Za-z0-9_-]$/;
 const FENCE = /^ {0,3}(`{3,}(?=[^`]*$)|~{3,})/;
 const INLINE_CODE = /(?<!`)(`+)(?!`).*?(?<!`)\1(?!`)/g;
 
@@ -79,14 +81,20 @@ export function botRun(entries: readonly ThreadEntry[], targetId: string, selfLo
   };
 }
 
+function statusRequest(person: Person | undefined): string {
+  const post = "Post the status and what is still unsolved in this thread";
+  if (!person) { return `${post}. No person wrote before the bots.`; }
+  return LOGIN.test(person.login)
+    ? `${post}, and mention this account: @${person.login}`
+    : `${post}, and mention the person who wrote last before the bots.`;
+}
+
+/** The agent sees this outside the untrusted text, so it must not contain any other text from Chatto. */
 export function pauseNote(person: Person | undefined): string {
-  const resume = person
-    ? `Post the status and what is still unsolved in this thread and mention @${person.login}.`
-    : "No person has written in this thread yet; post the status and what is still unsolved in this thread.";
   return [
     `Bots have mentioned each other ${BOT_MESSAGE_LIMIT} times in a row without a person writing, which is the limit.`,
     "Do not reply to the other bot.",
-    resume,
     "Wait for a person to reply and mention the next bot before continuing.",
+    statusRequest(person),
   ].join(" ");
 }

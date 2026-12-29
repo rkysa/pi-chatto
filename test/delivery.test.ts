@@ -5,7 +5,7 @@ import type { InboxMessage, PushResult } from "@ranalubis/pi-inbox/contract";
 import type { ThreadHistory, MessageText, NotificationSource } from "../src/chatto-server.ts";
 import { BOT_MESSAGE_LIMIT, type ThreadEntry } from "../src/bot-limit.ts";
 import { Delivery, RETRY_MS } from "../src/delivery.ts";
-import { occurrence } from "./helpers.ts";
+import { nth, occurrence } from "./helpers.ts";
 
 const PAUSED = /mentioned each other 20 times in a row/;
 const settle = async () => { for (let i = 0; i < 20; i++) { await Promise.resolve(); } };
@@ -170,7 +170,7 @@ test("a bot's direct mention is delivered while it is under the limit", async t 
   delivery.request();
   await settle();
   assert.deepEqual(ids(), ["n1"]);
-  assert.doesNotMatch(pushed[0]!.body, PAUSED);
+  assert.equal(pushed[0]!.note, undefined);
 });
 
 test("a top-level bot mention is delivered while the room run is under the limit", async t => {
@@ -223,11 +223,9 @@ test("the twentieth bot message is delivered with a pause note that names the fi
   delivery.request();
   await settle();
   assert.equal(pushed.length, 1);
-  assert.match(pushed[0]!.body, /Still working/);
-  assert.match(pushed[0]!.body, PAUSED);
-  assert.match(pushed[0]!.body, /@ana/);
-  assert.doesNotMatch(pushed[0]!.body, /@bob/);
-  assert.match(pushed[0]!.body, /Do not reply/i);
+  assert.equal(pushed[0]!.body, "Still working");
+  assert.match(pushed[0]!.note ?? "", PAUSED);
+  assert.match(pushed[0]!.note ?? "", /@ana$/);
 });
 
 test("a top-level pause note names the closest person before the run", async t => {
@@ -236,9 +234,8 @@ test("a top-level pause note names the closest person before the run", async t =
   delivery.request();
   await settle();
   assert.equal(pushed.length, 1);
-  assert.match(pushed[0]!.body, PAUSED);
-  assert.match(pushed[0]!.body, /@bob/);
-  assert.doesNotMatch(pushed[0]!.body, /@ana/);
+  assert.match(pushed[0]!.note ?? "", PAUSED);
+  assert.match(pushed[0]!.note ?? "", /@bob$/);
 });
 
 test("bot messages whose count is above the limit are dropped", async t => {
@@ -263,7 +260,7 @@ test("a person replying resets the limit, and late messages count only up to the
   delivery.request();
   await settle();
   assert.deepEqual(pushed.map(({ id }) => id), ["n1"]);
-  assert.doesNotMatch(pushed[0]!.body, PAUSED);
+  assert.equal(pushed[0]!.note, undefined);
 });
 
 test("an unreadable thread history drops a bot message safely, without blocking a person", async t => {
@@ -318,11 +315,10 @@ test("two bots alternate to the limit, stop, resume after a person, and reach th
   }
 
   assert.equal(deliver.lake.pushed.length + deliver.chatto.pushed.length, BOT_MESSAGE_LIMIT);
-  const note = deliver.chatto.pushed.at(-1);
-  assert.ok(note);
-  assert.match(note.body, PAUSED);
-  assert.match(note.body, /@ana/);
-  assert.ok(deliver.lake.pushed.every(({ body }) => !PAUSED.test(body)));
+  const { note } = nth(deliver.chatto.pushed, deliver.chatto.pushed.length - 1);
+  assert.match(note ?? "", PAUSED);
+  assert.match(note ?? "", /@ana$/);
+  assert.ok(deliver.lake.pushed.every(message => message.note === undefined));
 
   const pushedBeforeSilence = deliver.lake.pushed.length + deliver.chatto.pushed.length;
   await send("lake", "chatto");
@@ -336,15 +332,14 @@ test("two bots alternate to the limit, stop, resume after a person, and reach th
   }
   await send("chatto", "lake");
   assert.equal(deliver.lake.pushed.length + deliver.chatto.pushed.length, pushedBeforeSilence + 1);
-  assert.doesNotMatch(deliver.lake.pushed.at(-1)!.body, PAUSED);
+  assert.equal(deliver.lake.pushed.at(-1)!.note, undefined);
 
   for (let index = 1; index < BOT_MESSAGE_LIMIT; index++) {
     const sender = index % 2 === 1 ? "lake" : "chatto";
     await send(sender, sender === "chatto" ? "lake" : "chatto");
   }
   assert.equal(deliver.lake.pushed.length + deliver.chatto.pushed.length, pushedBeforeSilence + BOT_MESSAGE_LIMIT);
-  const secondNote = deliver.chatto.pushed.at(-1);
-  assert.ok(secondNote);
-  assert.match(secondNote.body, PAUSED);
-  assert.match(secondNote.body, /@bob/);
+  const { note: secondNote } = nth(deliver.chatto.pushed, deliver.chatto.pushed.length - 1);
+  assert.match(secondNote ?? "", PAUSED);
+  assert.match(secondNote ?? "", /@bob$/);
 });
